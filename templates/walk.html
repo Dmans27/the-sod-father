@@ -9,7 +9,10 @@
   <meta property="og:title" content="{{ shared.title }} · a walk on LocalLane">
   <meta property="og:description" content="{{ shared.description }}">
   <meta property="og:url" content="{{ site_base() }}/w/{{ shared.code }}">
-  <meta property="og:image" content="{{ site_base() }}/og/default.png">
+  <meta property="og:image" content="{{ site_base() }}/og/walk/{{ shared.code }}.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:image" content="{{ site_base() }}/og/walk/{{ shared.code }}.png">
   <meta name="twitter:card" content="summary_large_image">
 {% else %}{{ super() }}{% endif %}{% endblock %}
 {% block head %}
@@ -1130,6 +1133,6 @@
 {% include "_footprints_ui.html" %}
 {% if guest %}<script>window.GUEST = {{ {"left": guest.left, "allowed": guest_allowed} | tojson }};</script>{% endif %}
 {% if hotel %}<script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=55" defer></script>
+<script src="/static/js/walk-planner.js?v=56" defer></script>
 <script src="/static/js/pulses.js?v=7" defer></script>
 {% endblock %}

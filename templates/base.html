@@ -51,6 +51,7 @@
   <meta property="og:description" content="{{ site_tagline }}">
   <meta property="og:url" content="{{ site_base() }}{{ request.path }}">
   <meta property="og:image" content="{{ site_base() }}/og/default.png">
+  <script>window.SITE_URL = {{ site_base() | tojson }};</script>
   <meta name="twitter:card" content="summary_large_image">
   {% endblock %}
   {% block head %}{% endblock %}

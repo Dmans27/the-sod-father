@@ -1337,7 +1337,7 @@
       .then(function (d) {
         btn.disabled = false;
         if (!d || !d.ok || !d.url) { mineNote.textContent = 'Couldn’t make a link right now. Please try again.'; return; }
-        var url = window.location.origin + d.url;
+        var url = (window.SITE_URL || window.location.origin) + d.url;
         if (window.MansfieldNative && window.MansfieldNative.share && window.MansfieldNative.share(url, title)) return;
         if (navigator.share) { navigator.share({ title: title, url: url }).catch(function () {}); return; }
         try {
@@ -2104,8 +2104,8 @@
   shareBtn.addEventListener('click', function () {
     if (!plan) return;
     track('share');
-    if (plan.share) { shareUrl(window.location.origin + plan.share); return; }
-    makeShare().then(function (u) { shareUrl(window.location.origin + (u || homePath(plan.open) || HOME)); });
+    if (plan.share) { shareUrl((window.SITE_URL || window.location.origin) + plan.share); return; }
+    makeShare().then(function (u) { shareUrl((window.SITE_URL || window.location.origin) + (u || homePath(plan.open) || HOME)); });
   });
 
   // ── Speaking ──────────────────────────────────────────────────────────

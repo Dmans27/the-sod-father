@@ -35,7 +35,7 @@ from content import CATEGORIES, get_article, get_articles
 seo_bp = Blueprint("seo", __name__)
 
 SITE_NAME = "LocalLane"
-TAGLINE = "Stories on IT, cooking, travel, golf and everyday life, by Daniel Mansfield."
+TAGLINE = "City walks and local picks. Draw a shape on the map and walk the best of it."
 FEED_LIMIT = 30
 
 
@@ -197,11 +197,16 @@ _FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
     "/Library/Fonts/Georgia Bold.ttf",
 ]
+_SANS_CANDIDATES = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/Library/Fonts/Arial Bold.ttf",
+]
 
 
-def _font(size):
+def _font(size, sans=False):
     from PIL import ImageFont
-    for path in _FONT_CANDIDATES:
+    for path in (_SANS_CANDIDATES if sans else _FONT_CANDIDATES):
         if os.path.exists(path):
             try:
                 return ImageFont.truetype(path, size)
@@ -251,10 +256,127 @@ def _card(title, kicker):
     return buf.getvalue()
 
 
+# ── Walk share card: the walk's own little map, its name and stops (link previews for /w/<code> and the site) ──
+PAPER, INK, FOREST, MATCHA, BAMBOO, KICKER = "#f6f3ec", "#1f2522", "#2f5e3a", "#9cc77f", "#c69255", "#8a6a3c"
+_SAMPLE_ROUTE = [(0.16, 0.80), (0.48, 0.52), (0.78, 0.20)]   # the default card's example walk
+
+
+def _map_panel(img, box, points, area=None):
+    """A light paper map with streets, a park and the river, the route and numbered stops (points 0..1 in the box)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    panel = Image.new("RGB", (w, h), "#efe9dd")
+    d = ImageDraw.Draw(panel)
+    # blocks between streets (a slightly skewed grid, like the city)
+    for i, gx in enumerate(range(-40, w + 60, 92)):
+        d.line([(gx, 0), (gx + 70, h)], fill="#ffffff", width=9 if i % 3 else 13)
+    for j, gy in enumerate(range(-20, h + 40, 78)):
+        d.line([(0, gy + 30), (w, gy - 18)], fill="#ffffff", width=9 if j % 3 else 13)
+    d.polygon([(w * .58, h * .62), (w * .78, h * .60), (w * .80, h * .80), (w * .60, h * .83)], fill="#dde8cf")
+    d.polygon([(w * .06, h * .18), (w * .22, h * .16), (w * .23, h * .30), (w * .07, h * .32)], fill="#dde8cf")
+    d.line([(w * .95, -10), (w * .86, h * .35), (w * .90, h * .7), (w * 1.02, h + 10)], fill="#c9dde3", width=34, joint="curve")
+    pad = 64
+    pts = [(pad + px * (w - 2 * pad), pad + py * (h - 2 * pad)) for px, py in points]
+    if area and len(area) > 3:   # the shape the walker drew, dashed
+        ring = [(pad + px * (w - 2 * pad), pad + py * (h - 2 * pad)) for px, py in area] + [None]
+        ring[-1] = ring[0]
+        for k in range(len(ring) - 1):
+            if k % 2 == 0:
+                d.line([ring[k], ring[k + 1]], fill=FOREST, width=3)
+    if len(pts) > 1:
+        glow = Image.new("L", (w, h), 0)   # a soft matcha glow under the route
+        ImageDraw.Draw(glow).line(pts, fill=190, width=26, joint="curve")
+        panel.paste(Image.new("RGB", (w, h), MATCHA), (0, 0), glow.filter(ImageFilter.GaussianBlur(7)))
+        d = ImageDraw.Draw(panel)
+        d.line(pts, fill="#ffffff", width=14, joint="curve")
+        d.line(pts, fill=FOREST, width=8, joint="curve")
+    num = _font(24, sans=True)
+    for i, (px, py) in enumerate(pts[:9]):
+        d.ellipse([px - 25, py - 25, px + 25, py + 25], fill="#ffffff")
+        d.ellipse([px - 21, py - 21, px + 21, py + 21], fill=BAMBOO)
+        label = str(i + 1)
+        tw = d.textlength(label, font=num)
+        d.text((px - tw / 2, py - 15), label, font=num, fill="#ffffff")
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, w - 1, h - 1], radius=30, fill=255)
+    img.paste(panel, (x0, y0), mask)
+    ImageDraw.Draw(img).rounded_rectangle([x0, y0, x1 - 1, y1 - 1], radius=30, outline="#c4e0ae", width=3)
+
+
+def _normalise(coords):
+    """[(lng, lat), ...] -> [(x, y)] in 0..1, north up, keeping the shape's proportions."""
+    import math
+    if not coords:
+        return []
+    lat0 = sum(c[1] for c in coords) / len(coords)
+    k = math.cos(math.radians(lat0))
+    xs = [c[0] * k for c in coords]
+    ys = [-c[1] for c in coords]
+    span = max(max(xs) - min(xs), max(ys) - min(ys)) or 1e-9
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    return [(0.5 + (x - cx) / span, 0.5 + (y - cy) / span) for x, y in zip(xs, ys)]
+
+
+def walk_card(title, stops, kicker, coords=None, area=None, footer=""):
+    """1200x630 PNG: brand, kicker, title and stop names on the left; the walk's map on the right."""
+    from PIL import Image, ImageDraw
+    w, h = 1200, 630
+    img = Image.new("RGB", (w, h), PAPER)
+    d = ImageDraw.Draw(img)
+    brand = _font(46)
+    d.text((64, 52), "Local", font=brand, fill=INK)
+    d.text((64 + d.textlength("Local", font=brand), 52), "Lane", font=brand, fill="#5e9a4c")
+    y = 136
+    if kicker:
+        d.text((66, y), kicker.upper(), font=_font(21, sans=True), fill=KICKER)
+        y += 40
+    size = 54 if len(title) < 34 else 44
+    tfont = _font(size)
+    for line in _wrap(d, title, tfont, 520, 3):
+        d.text((64, y), line, font=tfont, fill=INK)
+        y += int(size * 1.18)
+    y += 14
+    sfont, nfont = _font(24, sans=True), _font(17, sans=True)
+    shown = stops[:4]
+    for i, name in enumerate(shown):
+        if y > h - 110:
+            break
+        d.ellipse([64, y + 2, 94, y + 32], fill=BAMBOO)
+        n = str(i + 1)
+        d.text((79 - d.textlength(n, font=nfont) / 2, y + 7), n, font=nfont, fill="#ffffff")
+        line = _wrap(d, name, sfont, 470, 1)[0] if name else ""
+        d.text((108, y + 3), line, font=sfont, fill=INK)
+        y += 46
+    if len(stops) > len(shown) and y <= h - 110:
+        d.text((108, y + 2), f"+ {len(stops) - len(shown)} more", font=_font(21, sans=True), fill="#6e7570")
+    if footer:
+        d.text((66, h - 64), footer, font=_font(20, sans=True), fill=FOREST)
+    pts = _normalise(coords) if coords and len(coords) >= 2 else list(_SAMPLE_ROUTE)
+    ring = None
+    if area and coords and len(coords) >= 2:
+        both = _normalise(list(coords) + list(area))
+        pts, ring = both[:len(coords)], both[len(coords):]
+    _map_panel(img, (650, 40, 1160, 590), pts, ring)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _host():
+    base = site_base()
+    return base.split("://", 1)[-1]
+
+
 @seo_bp.get("/og/<name>.png")
 def og_image(name):
-    if name == "default":
-        title, kicker = TAGLINE, ""
+    if name == "default":   # the site's own preview: the example walk and what LocalLane does
+        png = walk_card("Draw a shape on the map. Walk the best of it.",
+                        ["Your favourite coffee", "A hidden courtyard", "Dinner with a view"],
+                        "City walks and local picks", footer="Plan a walk at " + _host())
+        resp = Response(png, mimetype="image/png")
+        resp.headers["Cache-Control"] = "public, max-age=86400"
+        return resp
     else:
         article = get_article(name)
         if not article:

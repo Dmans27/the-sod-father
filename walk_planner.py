@@ -39,7 +39,7 @@ import re
 from urllib.parse import quote, urlencode
 
 import requests
-from flask import Blueprint, abort, jsonify, render_template, request, session
+from flask import Blueprint, Response, abort, jsonify, render_template, request, session
 
 import db
 
@@ -1009,6 +1009,53 @@ def walk_share():
         print("walk: could not save share:", exc)
         return jsonify(ok=False, error="Couldn't make a link right now. Please try again."), 500
     return jsonify(ok=True, url="/w/" + code)
+
+
+_share_cards = {}   # code -> png (a shared walk never changes, so its picture can be kept)
+
+
+@walk_bp.get("/og/walk/<code>.png")
+def walk_share_card(code):
+    """The link-preview picture for a shared walk: its name, stops and its own little map."""
+    if not re.match(r"^[0-9a-f]{10}$", code):
+        abort(404)
+    png = _share_cards.get(code)
+    if png is None:
+        try:
+            _shares_table()
+            row = db.query_one("SELECT title, stops_json, area_json FROM walk_shares WHERE code = :c", c=code)
+        except Exception:  # noqa: BLE001
+            row = None
+        if not row:
+            abort(404)
+        stops = json.loads(row["stops_json"])
+        coords, city = None, ""
+        try:   # where the stops are, from the directory (the picture falls back to an example route without it)
+            from community import _directory_places
+            got = _directory_places([s["slug"] for s in stops])
+            found = [got[s["slug"]] for s in stops if s["slug"] in got]
+            if len(found) == len(stops):
+                coords = [(p["lng"], p["lat"]) for p in found]
+                city = (found[0].get("city") or "").strip()
+        except Exception as exc:  # noqa: BLE001
+            print("walk: share card without map:", exc)
+        area = None
+        if row["area_json"] and coords:
+            try:
+                area = [(float(a[0]), float(a[1])) for a in json.loads(row["area_json"])]
+            except (TypeError, ValueError, IndexError):
+                area = None
+        from seo import walk_card, _host
+        kicker = f"A {len(stops)}-stop walk" + (f" in {city}" if city else "")
+        png = walk_card(row["title"], [s.get("name") or "" for s in stops], kicker, coords, area,
+                        footer="Open it on the map at " + _host())
+        if coords:
+            if len(_share_cards) > 500:
+                _share_cards.clear()
+            _share_cards[code] = png
+    resp = Response(png, mimetype="image/png")
+    resp.headers["Cache-Control"] = "public, max-age=604800"
+    return resp
 
 
 @walk_bp.get("/w/<code>")
