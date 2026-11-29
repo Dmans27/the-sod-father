@@ -536,11 +536,11 @@
   intro.querySelector('.walkplan__intro-close').addEventListener('click', function () { intro.hidden = true; });
   intro.querySelector('.walkplan__got-it').addEventListener('click', function () { intro.hidden = true; input.focus(); });
   // First visit (remembered on this device), and always straight after sign-up (?hello=1):
-  // one hint under Draw area. Hotel guides keep their welcome card.
+  // a short tour of hint bubbles (Next / Skip), one per feature. Hotel guides keep their welcome card.
   function welcome() {
     var KEY = HOTEL ? 'mf-hotel-welcomed-' + HOTEL.slug : 'mf-walk-welcomed';
     var hello = !HOTEL && /[?&]hello=1(&|$)/.test(location.search);
-    if (hello) {   // tidy the address so a refresh or a shared link doesn't bring the hint back
+    if (hello) {   // tidy the address so a refresh or a shared link doesn't bring the tour back
       try {
         var q = location.search.replace(/([?&])hello=1(&|$)/, function (m, a, b) { return b ? a : ''; });
         history.replaceState(history.state, '', location.pathname + (q === '?' ? '' : q) + location.hash);
@@ -551,35 +551,105 @@
       localStorage.setItem(KEY, '1');
     } catch (e) { if (!hello) return; }   // no storage (private mode): skip it rather than show it every time
     if (HOTEL || !coach) { intro.hidden = false; return; }
-    showCoach(hello);
+    startCoach(hello);
   }
+
+  // ── The hint tour ──
+  // side: where the bubble sits next to the thing it points at. tabs: the News/Saved tabs have to be showing.
   var coach = document.getElementById('walkplan-coach');
-  function placeCoach() {
-    if (!coach || coach.hidden) return;
-    var box = (coach.offsetParent || root).getBoundingClientRect(), r = drawBtn.getBoundingClientRect();
-    var w = coach.offsetWidth, cx = r.width ? r.left + r.width / 2 - box.left : box.width / 2;
-    var left = Math.max(12, Math.min(box.width - w - 12, cx - w / 2));
-    coach.style.left = left + 'px';
-    coach.style.top = (r.height ? r.bottom - box.top + 14 : 90) + 'px';
-    coach.style.setProperty('--arrow', Math.max(22, Math.min(w - 22, cx - left)) + 'px');
+  var tips = [], tipAt = 0, tip = null, tabsByCoach = false, coachHello = false, coachTimer = null;
+  function coachTips() {
+    var me = root.querySelector('.walkplan__me-btn'), signedIn = me && me.classList.contains('is-in');
+    return [
+      { el: drawBtn, side: 'below', h: 'Draw an area',
+        t: 'Circle any part of the map with your finger. We’ll pick the best stops inside it.' },
+      { el: document.getElementById('walkplan-ask'), side: 'above', h: 'Or just ask',
+        t: 'Type it or tap the mic: “3 cozy cafés near me”, “a rainy-day walk”.' },
+      { el: document.getElementById('walkplan-mine-pull'), side: 'left', tabs: true, h: 'Your saved places',
+        t: 'Tap the bookmark on any stop and it lands here. Build your own routes from them and share them.' },
+      { el: document.getElementById('walkplan-pull'), side: 'right', tabs: true, h: 'News for your city',
+        t: 'Ideas, walks to try this week and good reads. Tap the map any time to bring these tabs back.' },
+      { el: document.getElementById('walkplan-cam'), side: 'below', h: 'Post a video',
+        t: 'Share a short clip of a great spot. It goes on the map for other walkers to find.' },
+      { el: me, side: 'below', h: signedIn ? 'Your account' : 'Sign in or join',
+        t: signedIn ? 'Your stories, saved walks, friends and settings.' : 'Make an account to keep your walks, add friends and post.' }
+    ].filter(function (x) { return x.el; });
   }
-  function showCoach(hello) {
-    coach.querySelector('.walkplan__coach-kicker').textContent = hello ? 'You’re all set' : 'Start here';
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function placeCoach() {
+    if (!coach || coach.hidden || !tip) return;
+    if (tip.tabs && !root.classList.contains('tabs-on')) { tabsByCoach = true; setTabsOn(true); }
+    var box = (coach.offsetParent || root).getBoundingClientRect(), r = tip.el.getBoundingClientRect();
+    var w = coach.offsetWidth, h = coach.offsetHeight, W = box.width, H = box.height, gap = 14;
+    var x = r.left - box.left, y = r.top - box.top, cx = x + r.width / 2, cy = y + r.height / 2, left, top, arrow;
+    if (tip.side === 'left' || tip.side === 'right') {
+      top = clamp(cy - h / 2, 12, H - h - 12);
+      left = clamp(tip.side === 'left' ? x - w - gap : x + r.width + gap, 12, W - w - 12);
+      arrow = clamp(cy - top, 22, h - 22);
+    } else {
+      left = clamp(cx - w / 2, 12, W - w - 12);
+      top = tip.side === 'above' ? y - h - gap : y + r.height + gap;
+      arrow = clamp(cx - left, 22, w - 22);
+    }
+    coach.style.left = left + 'px';
+    coach.style.top = top + 'px';
+    coach.style.setProperty('--arrow', arrow + 'px');
+  }
+  function coachStep(i) {
+    if (tip) tip.el.classList.remove('is-coached');
+    tipAt = i; tip = tips[i];
+    var last = i === tips.length - 1;
+    coach.querySelector('.walkplan__coach-kicker').textContent = (coachHello && i === 0 ? 'You’re all set · ' : '') + (i + 1) + ' of ' + tips.length;
+    coach.querySelector('.walkplan__coach-h').textContent = tip.h;
+    coach.querySelector('.walkplan__coach-text').textContent = tip.t;
+    coach.querySelector('.walkplan__coach-next').textContent = last ? 'Done' : 'Next';
+    coach.querySelector('.walkplan__coach-skip').hidden = last;
+    Array.prototype.forEach.call(coach.querySelectorAll('.walkplan__coach-dot'), function (d, k) { d.classList.toggle('is-on', k === i); });
+    coach.setAttribute('data-side', tip.side);
+    tip.el.classList.add('is-coached');
+    // the tabs slide in first; then the bubble pops in beside its feature
+    coach.classList.remove('is-in');
+    coach.style.visibility = 'hidden';
+    clearTimeout(coachTimer);
+    var tabsComing = tip.tabs && !root.classList.contains('tabs-on');
+    if (tip.tabs) { if (tabsComing) tabsByCoach = true; setTabsOn(true); }
+    coachTimer = setTimeout(function () {
+      placeCoach();
+      coach.style.visibility = '';
+      void coach.offsetWidth;
+      coach.classList.add('is-in');
+    }, tabsComing ? 340 : 30);
+  }
+  function startCoach(hello) {
+    tips = coachTips();
+    if (!tips.length) return;
+    coachHello = hello;
+    coach.querySelector('.walkplan__coach-dots').innerHTML = tips.map(function () { return '<span class="walkplan__coach-dot"></span>'; }).join('');
     coach.hidden = false;
-    drawBtn.classList.add('is-coached');
-    placeCoach();
-    setTimeout(placeCoach, 400);
+    coachStep(0);
     window.addEventListener('resize', placeCoach);
   }
   function hideCoach() {
     if (!coach || coach.hidden) return;
+    clearTimeout(coachTimer);
     coach.hidden = true;
-    drawBtn.classList.remove('is-coached');
+    coach.classList.remove('is-in');
+    if (tip) tip.el.classList.remove('is-coached');
+    tip = null;
+    if (tabsByCoach && !plan) setTabsOn(false);   // put the map back the way it was
+    tabsByCoach = false;
     window.removeEventListener('resize', placeCoach);
   }
   if (coach) {
-    coach.querySelector('.walkplan__coach-go').addEventListener('click', function () { hideCoach(); drawBtn.click(); });
-    coach.querySelector('.walkplan__coach-later').addEventListener('click', hideCoach);
+    coach.querySelector('.walkplan__coach-next').addEventListener('click', function () {
+      if (tipAt < tips.length - 1) coachStep(tipAt + 1); else hideCoach();
+    });
+    coach.querySelector('.walkplan__coach-skip').addEventListener('click', hideCoach);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideCoach(); });
+    // using the feature it points at ends the tour (Draw area does this in its own handler)
+    root.addEventListener('click', function (e) {
+      if (tip && tip.el !== drawBtn && tip.el.contains(e.target)) hideCoach();
+    }, true);
   }
 
   // ── "My places" (right edge): the reader's saved places in this city ──

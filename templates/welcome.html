@@ -415,9 +415,8 @@
     var root = document.getElementById('wel');
     var NEXT = {{ next | tojson }}, VERIFIED = {{ 'true' if verified else 'false' }}, START = {{ step | tojson }};
     var ONBOARDED = {{ 'true' if profile.get('onboarded_at') else 'false' }};
-    // Straight after sign-up (no ?step): two screens, then the map. Everything else is asked when it matters:
-    // the email code when they first post, rate or comment (_verify_prompt.html), their @handle on Friends, and
-    // the rest from Account > Edit (?step=profile, every question).
+    // Straight after sign-up (no ?step): the email code, two questions, then the map. The rest is asked when it
+    // matters: their @handle on Friends, everything else from Account > Edit (?step=profile, every question).
     var NEW = !START || ['profile', 'verify', 'tour'].indexOf(START) < 0;
     var QUESTIONS = NEW ? ['city', 'interests'] : ['purpose', 'city', 'interests', 'walk', 'handle'];
     if (START === 'verify' && VERIFIED) { location.replace(NEXT); return; }
@@ -429,7 +428,8 @@
       avoid: {{ (profile.get('avoid') or []) | tojson }}
     };
     var steps = Array.prototype.slice.call(root.querySelectorAll('.wel__step'));
-    var order = START === 'tour' ? ['tour'] : START === 'verify' ? ['verify'] : NEW ? QUESTIONS : QUESTIONS.concat(['done']);
+    var order = START === 'tour' ? ['tour'] : START === 'verify' ? ['verify'] :
+      NEW ? (VERIFIED ? [] : ['verify']).concat(QUESTIONS) : QUESTIONS.concat(['done']);
     var dotsBox = root.querySelector('.wel__dots');
     QUESTIONS.forEach(function () { var d = document.createElement('span'); d.className = 'wel__dot'; dotsBox.appendChild(d); });
     Array.prototype.forEach.call(root.querySelectorAll('[data-only="new"]'), function (el) { el.hidden = !NEW; });

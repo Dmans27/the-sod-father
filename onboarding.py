@@ -3,8 +3,8 @@ Onboarding: confirm your email with a 6-digit code, then a few questions, one pe
 screen (templates/welcome.html), right after creating an account.
 
   GET  /welcome                 the screens (signed in). ?next=where to go after
-                                After sign-up: just city + interests, then the map (/walk?hello=1 shows the
-                                "Draw an area" hint). ?step=profile: every question (from the account page).
+                                After sign-up: the email code, then city + interests, then the map
+                                (/walk?hello=1 shows the "Draw an area" hint). ?step=profile: every question (from the account page).
                                 ?step=verify: the email code on its own. ?step=tour: the How-it-works cards.
   POST /api/verify/send         email a new code (one a minute, VERIFY_SENDS_PER_DAY a day)
   POST /api/verify/check        {code} -> verified (VERIFY_ATTEMPTS tries per code, VERIFY_MINUTES to use it)
@@ -357,7 +357,7 @@ def welcome():
     sent = None
     if not verified and not (required() or can_send()):
         verified = True   # codes can't reach people yet (Resend's test sender): skip that screen for now
-    if not verified and step == "verify":   # new accounts confirm later, when they first post, rate or comment
+    if not verified and step not in ("profile", "tour"):   # right after sign-up, and from "Verify your email"
         row = _row(reader["id"])
         fresh = row and row.get("code_hash") and time.time() < float(row.get("expires_at") or 0)
         if not fresh:   # first visit (just signed up) or the last code ran out: send one now
