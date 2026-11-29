@@ -2,7 +2,10 @@
 Onboarding: confirm your email with a 6-digit code, then a few questions, one per
 screen (templates/welcome.html), right after creating an account.
 
-  GET  /welcome                 the screens (signed in). ?step=verify|profile, ?next=where to go after
+  GET  /welcome                 the screens (signed in). ?next=where to go after
+                                After sign-up: just city + interests, then the map (/walk?hello=1 shows the
+                                "Draw an area" hint). ?step=profile: every question (from the account page).
+                                ?step=verify: the email code on its own. ?step=tour: the How-it-works cards.
   POST /api/verify/send         email a new code (one a minute, VERIFY_SENDS_PER_DAY a day)
   POST /api/verify/check        {code} -> verified (VERIFY_ATTEMPTS tries per code, VERIFY_MINUTES to use it)
   POST /api/profile             {purpose, city: {name, label, lat, lng}, interests: [...], walk_length, avoid: [...]}
@@ -350,16 +353,20 @@ def welcome():
     if not reader:
         return redirect(url_for("readers.login", next="/welcome?next=" + quote(nxt)))
     verified = is_verified(reader)
+    step = request.args.get("step") or ""
     sent = None
     if not verified and not (required() or can_send()):
         verified = True   # codes can't reach people yet (Resend's test sender): skip that screen for now
-    if not verified:
+    if not verified and step == "verify":   # new accounts confirm later, when they first post, rate or comment
         row = _row(reader["id"])
         fresh = row and row.get("code_hash") and time.time() < float(row.get("expires_at") or 0)
         if not fresh:   # first visit (just signed up) or the last code ran out: send one now
             ok, sent = send_code(reader)
-    return render_template("welcome.html", verified=verified, sent=sent, next=nxt, step=request.args.get("step") or "",
-                           tour_video=tour_video(),
+    import city_feed
+    suggest, _ = city_feed.current_city()   # the city they last looked at, or the home city
+    return render_template("welcome.html", verified=verified, sent=sent, next=nxt, step=step,
+                           tour_video=tour_video(), suggest_city=suggest,
+                           suggest_known=bool(request.cookies.get(city_feed.COOKIE)),
                            profile=get_profile(reader["id"]), email=reader["email"], name=reader["display_name"],
                            purposes=PURPOSES, interests=INTERESTS, walk_lengths=WALK_LENGTHS, avoid=AVOID,
                            categories=CATEGORIES, active_category=None)

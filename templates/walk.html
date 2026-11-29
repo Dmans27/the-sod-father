@@ -689,6 +689,21 @@
   .walkplan .walkplan__steps, .walkplan .walkplan__sub, .walkplan .walkplan__lead { color: var(--ink-quiet); }
   .walkplan .walkplan__steps b, .walkplan .walkplan__intro b, .walkplan .walkplan__lead b { color: var(--forest); }
   .walkplan .walkplan__fine { color: var(--ink-faint); }
+  .walkplan__coach { position: absolute; z-index: 30; width: min(310px, calc(100% - 24px)); box-sizing: border-box; padding: 16px 16px 14px; border-radius: 18px;
+    background: #fff; color: #1f2522; border: 1.5px solid #c4e0ae; box-shadow: 0 14px 34px rgba(31, 37, 34, 0.22); animation: wp-coach-in 0.45s cubic-bezier(0.32, 0.72, 0, 1) both; }
+  .walkplan__coach[hidden] { display: none; }
+  .walkplan__coach::before { content: ""; position: absolute; top: -8.5px; left: calc(var(--arrow, 50%) - 7px); width: 14px; height: 14px; background: #fff;
+    border-left: 1.5px solid #c4e0ae; border-top: 1.5px solid #c4e0ae; border-radius: 3px 0 0 0; transform: rotate(45deg); }
+  .walkplan__coach-kicker { margin: 0 0 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #8a6a3c; }
+  .walkplan__coach-h { margin: 0 0 6px; font: 800 18px/1.25 var(--font-sans); color: #1f2522; }
+  .walkplan__coach-text { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: #4a524e; }
+  .walkplan__coach-row { display: flex; align-items: center; gap: 6px; }
+  .walkplan__coach-go { flex: 1; padding: 11px 14px; border: 0; border-radius: 999px; background: #2f5e3a; color: #fff; font: 800 14.5px var(--font-sans); cursor: pointer; }
+  .walkplan__coach-later { padding: 11px 12px; border: 0; background: none; color: #6b746f; font: 700 14px var(--font-sans); cursor: pointer; }
+  .walkplan .walkplan__bar-btn.is-coached { animation: wp-coach-ring 1.6s ease-out infinite; }
+  @keyframes wp-coach-ring { 0% { box-shadow: 0 0 0 0 rgba(47, 94, 58, 0.45); } 100% { box-shadow: 0 0 0 12px rgba(47, 94, 58, 0); } }
+  @keyframes wp-coach-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .walkplan__coach, .walkplan .walkplan__bar-btn.is-coached { animation: none; } }
   .walkplan .walkplan__intro-close, .walkplan .walkplan__msg-close { background: rgba(31, 37, 34, 0.07); color: var(--ink-soft); }
   .walkplan .walkplan__msg-stops { background: var(--forest); color: #f6f3ec; }
   .walkplan .walkplan__msg-act { border-color: rgba(31, 37, 34, 0.2); color: var(--ink-soft); }
@@ -861,6 +876,16 @@
   </aside>
 
   {# Welcome card: only on someone's very first visit (static/js/walk-planner.js remembers it on this device). #}
+  {# First visit (and straight after sign-up, ?hello=1): one hint under Draw area instead of the welcome card. #}
+  <div class="walkplan__coach" id="walkplan-coach" role="dialog" aria-labelledby="walkplan-coach-h" hidden>
+    <p class="walkplan__coach-kicker">Start here</p>
+    <h2 class="walkplan__coach-h" id="walkplan-coach-h">Draw a shape around where you want to walk</h2>
+    <p class="walkplan__coach-text">We’ll pick the best stops inside it. Or just ask below: “3 cozy cafés near me”.</p>
+    <div class="walkplan__coach-row">
+      <button type="button" class="walkplan__coach-go">Draw an area</button>
+      <button type="button" class="walkplan__coach-later">Maybe later</button>
+    </div>
+  </div>
   <section class="walkplan__intro" id="walkplan-intro" aria-labelledby="walkplan-welcome" hidden>
     <button type="button" class="walkplan__intro-close" aria-label="Close">&times;</button>
     {% if hotel %}
@@ -1133,6 +1158,6 @@
 {% include "_footprints_ui.html" %}
 {% if guest %}<script>window.GUEST = {{ {"left": guest.left, "allowed": guest_allowed} | tojson }};</script>{% endif %}
 {% if hotel %}<script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=56" defer></script>
+<script src="/static/js/walk-planner.js?v=57" defer></script>
 <script src="/static/js/pulses.js?v=7" defer></script>
 {% endblock %}

@@ -435,7 +435,7 @@
     setTools(false);
     showTab();   // a new walk: the This week tab comes back
     syncIdle();
-    intro.hidden = true;
+    intro.hidden = true; hideCoach();
     listBtn.hidden = false;
     clearBtn.hidden = false;
     clearBtn.querySelector('span').textContent = 'New walk';
@@ -497,7 +497,7 @@
     setTools(false);
     showTab();   // a new walk: the This week tab comes back
     syncIdle();
-    intro.hidden = true;
+    intro.hidden = true; hideCoach();
     listBtn.hidden = false;
     clearBtn.hidden = false;
     clearBtn.querySelector('span').textContent = 'New walk';
@@ -535,14 +535,51 @@
   clearBtn.addEventListener('click', clearWalk);
   intro.querySelector('.walkplan__intro-close').addEventListener('click', function () { intro.hidden = true; });
   intro.querySelector('.walkplan__got-it').addEventListener('click', function () { intro.hidden = true; input.focus(); });
-  // The welcome card shows once, on someone's very first visit (remembered on this device).
+  // First visit (remembered on this device), and always straight after sign-up (?hello=1):
+  // one hint under Draw area. Hotel guides keep their welcome card.
   function welcome() {
     var KEY = HOTEL ? 'mf-hotel-welcomed-' + HOTEL.slug : 'mf-walk-welcomed';
+    var hello = !HOTEL && /[?&]hello=1(&|$)/.test(location.search);
+    if (hello) {   // tidy the address so a refresh or a shared link doesn't bring the hint back
+      try {
+        var q = location.search.replace(/([?&])hello=1(&|$)/, function (m, a, b) { return b ? a : ''; });
+        history.replaceState(history.state, '', location.pathname + (q === '?' ? '' : q) + location.hash);
+      } catch (e) {}
+    }
     try {
-      if (localStorage.getItem(KEY)) return;
+      if (localStorage.getItem(KEY) && !hello) return;
       localStorage.setItem(KEY, '1');
-    } catch (e) { return; }   // no storage (private mode): skip it rather than show it every time
-    intro.hidden = false;
+    } catch (e) { if (!hello) return; }   // no storage (private mode): skip it rather than show it every time
+    if (HOTEL || !coach) { intro.hidden = false; return; }
+    showCoach(hello);
+  }
+  var coach = document.getElementById('walkplan-coach');
+  function placeCoach() {
+    if (!coach || coach.hidden) return;
+    var box = (coach.offsetParent || root).getBoundingClientRect(), r = drawBtn.getBoundingClientRect();
+    var w = coach.offsetWidth, cx = r.width ? r.left + r.width / 2 - box.left : box.width / 2;
+    var left = Math.max(12, Math.min(box.width - w - 12, cx - w / 2));
+    coach.style.left = left + 'px';
+    coach.style.top = (r.height ? r.bottom - box.top + 14 : 90) + 'px';
+    coach.style.setProperty('--arrow', Math.max(22, Math.min(w - 22, cx - left)) + 'px');
+  }
+  function showCoach(hello) {
+    coach.querySelector('.walkplan__coach-kicker').textContent = hello ? 'You’re all set' : 'Start here';
+    coach.hidden = false;
+    drawBtn.classList.add('is-coached');
+    placeCoach();
+    setTimeout(placeCoach, 400);
+    window.addEventListener('resize', placeCoach);
+  }
+  function hideCoach() {
+    if (!coach || coach.hidden) return;
+    coach.hidden = true;
+    drawBtn.classList.remove('is-coached');
+    window.removeEventListener('resize', placeCoach);
+  }
+  if (coach) {
+    coach.querySelector('.walkplan__coach-go').addEventListener('click', function () { hideCoach(); drawBtn.click(); });
+    coach.querySelector('.walkplan__coach-later').addEventListener('click', hideCoach);
   }
 
   // ── "My places" (right edge): the reader's saved places in this city ──
@@ -1576,7 +1613,7 @@
     var on = !drawBtn.classList.contains('is-on');
     post({ type: 'mansfield:draw-circle', on: on });
     setDrawBtn(on);
-    intro.hidden = true;
+    intro.hidden = true; hideCoach();
     clearTimeout(drawAck);
     if (on) hideTab();
     if (!on) { msg.hidden = true; return; }

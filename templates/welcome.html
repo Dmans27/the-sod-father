@@ -153,7 +153,13 @@
     background: rgba(47, 94, 58, 0.12); color: var(--fairway-deep); font-weight: 700; }
   .wel__picked[hidden] { display: none; }
   .wel__picked svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; }
-  .wel__here { margin-top: 12px; }
+  .wel__here { margin-top: 0; }
+  .wel__near { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 14px; }
+  .wel__suggest { display: inline-flex; align-items: center; gap: 6px; }
+  .wel__suggest[hidden] { display: none; }
+  .wel__suggest svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .wel__why .wel__label span { margin-left: 6px; font-weight: 700; letter-spacing: 0; text-transform: none; opacity: 0.8; }
+  .wel__why .wel__chip { padding: 9px 14px; font-size: 14.5px; }
   .wel__go { margin-top: auto; padding-top: 22px; }
   .wel__btn { width: 100%; padding: 16px; border: 0; border-radius: 14px; background: var(--fairway-deep); color: #fff; font: 800 17px var(--font-sans); cursor: pointer; }
   .wel__btn:disabled { opacity: 0.45; cursor: default; }
@@ -203,7 +209,7 @@
 <div class="wel" id="wel">
   <div class="wel__top">
     <button type="button" class="wel__back" data-back hidden>&larr; Back</button>
-    <div class="wel__dots" aria-hidden="true">{% for i in range(5) %}<span class="wel__dot"></span>{% endfor %}</div>
+    <div class="wel__dots" aria-hidden="true"></div>
     <button type="button" class="wel__skip" data-skip hidden>Skip</button>
   </div>
 
@@ -248,9 +254,9 @@
 
   {# 3. City #}
   <section class="wel__step" data-step="city">
-    <p class="wel__kicker">Your city</p>
+    <p class="wel__kicker" id="wel-city-k">Your city</p>
     <h1 class="wel__h" id="wel-city-h">Which city?</h1>
-    <p class="wel__sub">Your feed opens here. You can search any other city any time.</p>
+    <p class="wel__sub">Your map and feed open here. You can switch cities any time.</p>
     <div class="wel__find">
       <input class="wel__input" id="wel-city" type="search" placeholder="Search a city" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="80">
       <ul class="wel__list" id="wel-city-list" hidden></ul>
@@ -261,7 +267,19 @@
         <span>{{ profile.get('city_label') or '' }}</span>
       </span>
     </div>
-    <button type="button" class="wel__link wel__here" id="wel-here">Use my location</button>
+    <div class="wel__near">
+      <button type="button" class="wel__chip wel__suggest" id="wel-suggest" hidden data-city="{{ suggest_city | tojson | forceescape }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{{ suggest_city.name }}
+      </button>
+      <button type="button" class="wel__link wel__here" id="wel-here">Use my location</button>
+    </div>
+    {# Straight after sign-up this replaces the "What brings you here?" screen (optional, one tap) #}
+    <div class="wel__why" data-only="new" hidden>
+      <p class="wel__label">What brings you here? <span>Optional</span></p>
+      <div class="wel__chips" data-one="purpose">
+        {% for key, label in purposes.items() %}<button type="button" class="wel__chip" data-value="{{ key }}" aria-pressed="false">{{ label }}</button>{% endfor %}
+      </div>
+    </div>
     <div class="wel__go"><button type="button" class="wel__btn" data-next>Continue</button></div>
   </section>
 
@@ -275,6 +293,7 @@
       <button type="button" class="wel__chip" data-value="{{ key }}" aria-pressed="{{ 'true' if key in (profile.get('interests') or []) else 'false' }}">{{ label }}</button>
       {% endfor %}
     </div>
+    <p class="wel__msg" data-save-msg role="status" aria-live="polite"></p>
     <div class="wel__go"><button type="button" class="wel__btn" data-next>Continue</button></div>
   </section>
 
@@ -386,7 +405,7 @@
     <p class="wel__kicker">All set</p>
     <h1 class="wel__h">You're ready to explore, {{ name }}</h1>
     <p class="wel__done" id="wel-summary"></p>
-    <p class="wel__msg" id="wel-done-msg" role="status" aria-live="polite"></p>
+    <p class="wel__msg" id="wel-done-msg" data-save-msg role="status" aria-live="polite"></p>
     <div class="wel__go"><button type="button" class="wel__btn" id="wel-finish">Start exploring</button></div>
   </section>
 </div>
@@ -396,7 +415,12 @@
     var root = document.getElementById('wel');
     var NEXT = {{ next | tojson }}, VERIFIED = {{ 'true' if verified else 'false' }}, START = {{ step | tojson }};
     var ONBOARDED = {{ 'true' if profile.get('onboarded_at') else 'false' }};
-    var QUESTIONS = ['purpose', 'city', 'interests', 'walk', 'handle'];
+    // Straight after sign-up (no ?step): two screens, then the map. Everything else is asked when it matters:
+    // the email code when they first post, rate or comment (_verify_prompt.html), their @handle on Friends, and
+    // the rest from Account > Edit (?step=profile, every question).
+    var NEW = !START || ['profile', 'verify', 'tour'].indexOf(START) < 0;
+    var QUESTIONS = NEW ? ['city', 'interests'] : ['purpose', 'city', 'interests', 'walk', 'handle'];
+    if (START === 'verify' && VERIFIED) { location.replace(NEXT); return; }
     var answers = {
       purpose: {{ (profile.get('purpose') or '') | tojson }},
       city: {{ ({'name': profile.city_name, 'label': profile.city_label, 'lat': profile.city_lat, 'lng': profile.city_lng} if profile.get('city_name') else none) | tojson }},
@@ -405,8 +429,14 @@
       avoid: {{ (profile.get('avoid') or []) | tojson }}
     };
     var steps = Array.prototype.slice.call(root.querySelectorAll('.wel__step'));
-    var order = START === 'tour' ? ['tour'] :
-      (VERIFIED ? [] : ['verify']).concat(START === 'verify' && ONBOARDED ? [] : QUESTIONS.concat(['tour', 'done']));
+    var order = START === 'tour' ? ['tour'] : START === 'verify' ? ['verify'] : NEW ? QUESTIONS : QUESTIONS.concat(['done']);
+    var dotsBox = root.querySelector('.wel__dots');
+    QUESTIONS.forEach(function () { var d = document.createElement('span'); d.className = 'wel__dot'; dotsBox.appendChild(d); });
+    Array.prototype.forEach.call(root.querySelectorAll('[data-only="new"]'), function (el) { el.hidden = !NEW; });
+    if (NEW) {
+      document.getElementById('wel-city-k').textContent = 'Let’s get you walking';
+      root.querySelector('[data-step="interests"] [data-next]').textContent = 'Show me the map';
+    }
     var at = 0;
     function csrf() { return (window.READER && window.READER.csrf) || ''; }
     function post(url, body) {
@@ -454,8 +484,7 @@
       Array.prototype.forEach.call(root.querySelectorAll('.wel__dot'), function (d, k) { d.classList.toggle('is-on', k === q); });
       root.querySelector('[data-back]').hidden = at === 0 || order[at - 1] === 'verify';
       root.querySelector('[data-skip]').hidden = q < 0 && name !== 'tour';
-      if (name === 'city') document.getElementById('wel-city-h').textContent =
-        answers.purpose === 'visiting' || answers.purpose === 'planning' ? 'Where are you headed?' : 'Where are you based?';
+      if (name === 'city') cityHeading();
       if (name === 'done') summary();
       if (window.MansfieldTourVideo) setTimeout(window.MansfieldTourVideo, 50);
       if (name === 'verify') setTimeout(function () { document.getElementById('wel-code').focus(); }, 150);
@@ -560,10 +589,14 @@
       group.addEventListener('click', function (e) {
         var b = e.target.closest('[data-value]');
         if (!b) return;
-        answers[key] = b.getAttribute('data-value');
-        Array.prototype.forEach.call(group.querySelectorAll('[data-value]'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        var v = b.getAttribute('data-value');
+        answers[key] = v;
+        Array.prototype.forEach.call(root.querySelectorAll('[data-one="' + key + '"] [data-value]'), function (x) {
+          x.setAttribute('aria-pressed', x.getAttribute('data-value') === v ? 'true' : 'false');
+        });
         pop(b);
-        if (key === 'purpose') setTimeout(nextStep, 320);   // one tap is enough here (after the pop)
+        if (key === 'purpose') cityHeading();
+        if (key === 'purpose' && group.closest('[data-step="purpose"]')) setTimeout(nextStep, 320);   // one tap is enough there
       });
     });
     Array.prototype.forEach.call(root.querySelectorAll('[data-many]'), function (group) {
@@ -582,11 +615,24 @@
     // ---- City ----
     var cityIn = document.getElementById('wel-city'), cityList = document.getElementById('wel-city-list');
     var picked = document.getElementById('wel-city-picked'), timer = null, seq = 0;
+    var suggest = document.getElementById('wel-suggest'), SUGGEST = null;
+    try { SUGGEST = JSON.parse(suggest.getAttribute('data-city')); } catch (e) {}
+    function cityHeading() {
+      document.getElementById('wel-city-h').textContent =
+        answers.purpose === 'visiting' || answers.purpose === 'planning' ? 'Where are you headed?' :
+        answers.purpose ? 'Where are you based?' : (NEW ? 'Which city are you exploring?' : 'Which city?');
+    }
     function pickCity(c) {
       answers.city = c;
       picked.querySelector('span').textContent = c.label || c.name;
       picked.hidden = false;
       cityList.hidden = true; cityIn.value = '';
+      suggest.hidden = true;
+    }
+    if (SUGGEST && SUGGEST.name) {
+      suggest.addEventListener('click', function () { pop(suggest); pickCity(SUGGEST); });
+      if (NEW && !answers.city && {{ 'true' if suggest_known else 'false' }}) pickCity(SUGGEST);   // the city they were just browsing
+      else suggest.hidden = !!answers.city;
     }
     cityIn.addEventListener('input', function () {
       clearTimeout(timer);
@@ -622,6 +668,12 @@
           .then(function (d) { b.textContent = 'Use my location'; if (d && d.city) pickCity(d.city); });
       }, function () { b.textContent = 'Use my location'; }, { timeout: 12000, maximumAge: 600000 });
     });
+    // Location already allowed (an earlier visit): fill the city in quietly, no prompt.
+    if (NEW && navigator.permissions && navigator.permissions.query) {
+      navigator.permissions.query({ name: 'geolocation' }).then(function (p) {
+        if (p.state === 'granted' && navigator.geolocation) document.getElementById('wel-here').click();
+      }).catch(function () {});
+    }
 
     // ---- Done ----
     var LABELS = { interests: {{ interests | tojson }} };
@@ -634,12 +686,16 @@
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function finish() {
-      var btn = document.getElementById('wel-finish');
-      btn.disabled = true;
+      var on = root.querySelector('.wel__step.is-on');
+      var btn = on.querySelector('.wel__go .wel__btn'), msg = on.querySelector('[data-save-msg]');
+      if (btn) btn.disabled = true;
       post('/api/profile', answers).then(function (d) {
-        if (d.ok) { location.href = NEXT; return; }
-        btn.disabled = false;
-        document.getElementById('wel-done-msg').textContent = d.error || 'Couldn’t save that. Try again.';
+        if (d.ok) {   // new accounts land on the map, with the "Draw an area" hint
+          location.href = NEW && (NEXT === '/' || NEXT === '/walk') ? '/walk?hello=1' : NEXT;
+          return;
+        }
+        if (btn) btn.disabled = false;
+        if (msg) { msg.textContent = d.error || 'Couldn’t save that. Try again.'; msg.classList.add('is-error'); }
       });
     }
     document.getElementById('wel-finish').addEventListener('click', finish);
