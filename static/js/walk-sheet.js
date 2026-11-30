@@ -18,8 +18,7 @@
 
   var sheet = document.getElementById('wpop');
   if (!sheet) return;
-  var cards = document.querySelectorAll('.walk-strip__card[data-walk]');
-  if (!cards.length) return;
+  var cards = document.querySelectorAll('.walk-strip__card[data-walk]');   // on the feed; the walk page opens it from its walk cards
 
   var HOSTS = (window.MAP_HOSTS || []).map(function (h) { return String(h).toLowerCase(); });
   var DISTRICTS = ['', 'Innere Stadt', 'Leopoldstadt', 'Landstraße', 'Wieden', 'Margareten', 'Mariahilf', 'Neubau',
@@ -137,7 +136,10 @@
   });
 
   // ---- Open and close -------------------------------------------------------
-  function open(data) {
+  // opts.onMap: what "Map this walk" does instead of following its link (the walk page shows it right there)
+  var onMap = null;
+  function open(data, opts) {
+    onMap = (opts && typeof opts.onMap === 'function') ? opts.onMap : null;
     current = data;
     realTime = false;
     $('wpop-tag').textContent = data.tag || '';
@@ -236,6 +238,14 @@
     });
   });
   sheet.querySelectorAll('[data-wpop-close]').forEach(function (b) { b.addEventListener('click', close); });
+  $('wpop-cta').addEventListener('click', function (e) {
+    if (!onMap) return;
+    e.preventDefault();
+    var go = onMap;
+    close();
+    go();
+  });
+  window.MansfieldWalkSheet = { open: open, close: close };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
   // Pull the sheet down by its top (the map) to close it.

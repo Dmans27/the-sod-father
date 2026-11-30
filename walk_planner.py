@@ -11,7 +11,9 @@ built from the places in the directory app.
                                           (circle is then the circle around it, used for the search)
   POST /api/walk-plan/voice     a short voice recording -> its text
   GET  /api/walk-ideas?lat&lng&hour   the swipe cards above the ask bar: walk ideas that work here (enough
-                                places nearby), in an order that suits the time of day. A tap asks for that walk.
+                                places nearby), in an order that suits the time of day.
+  GET  /api/walk-ideas/<key>?lat&lng  a tap on a card: a ready walk to preview (the 3 best places of that kind
+                                within 15 minutes, in walking order; no AI), shown in the walk pop-up first
 
 How a walk is made (the AI never picks places from memory):
   1. The model turns the request into search settings: where (near me, a
@@ -1369,3 +1371,46 @@ def api_walk_ideas():
     reply = jsonify(ideas=ideas[:5])
     reply.headers["Cache-Control"] = "private, max-age=300"
     return reply
+
+
+@walk_bp.get("/api/walk-ideas/<key>")
+def api_walk_idea(key):
+    """One idea as a walk to preview before mapping it: the best-rated places of its kind within IDEA_MINUTES
+    of here (well reviewed first, then the rest), three of them, nearest first and each next the nearest to the
+    last. Built from the directory alone, so a preview costs no AI call and no guest walk."""
+    idea = WALK_IDEAS.get(key)
+    try:
+        lat, lng = float(request.args.get("lat")), float(request.args.get("lng"))
+        if not idea or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="not_found"), 404
+    from hotels import _near, _stop, _in_walking_order
+    params = {"radius": round(IDEA_MINUTES * 80 / 1.3), "limit": 60, "groups": idea["groups"]}
+    if idea.get("words"):
+        params["q"] = idea["words"]
+    try:
+        places = _near(lat, lng, **params)
+    except Exception as exc:  # noqa: BLE001
+        print("walk idea preview: directory", exc)
+        return jsonify(ok=False, error="unavailable"), 503
+    if idea.get("words"):
+        places = [p for p in places if p.get("matched")]
+    places = [p for p in places if p.get("group") != "hotels"]
+
+    def score(p):   # well reviewed and highly rated first; nearer wins a tie
+        r = p.get("myRating") or p.get("rating") or 0
+        n = p.get("ratingCount") or 0
+        return (n >= 30 or bool(p.get("myRating")), r, -(p.get("distance") or 0))
+    places.sort(key=score, reverse=True)
+    stops = _in_walking_order(lat, lng, [_stop(p) for p in places[:3]])
+    if len(stops) < 2:
+        return jsonify(ok=False, error="too_few"), 404
+    slugs = ",".join(s["slug"] for s in stops)
+    return jsonify(ok=True, walk={
+        "tag": "Walk near you", "title": idea["title"], "blurb": idea["line"], "walked": 0,
+        "stops": [{"slug": s["slug"], "name": s["name"]} for s in stops],
+        "s": slugs,
+        "map": directory_url() + "/embed/route-map?" + urlencode({"s": slugs, "t": idea["title"], "style": "mansfield", "mode": "story"}),
+        "link": "/walk?" + urlencode({"s": slugs, "t": idea["title"]}),
+    })

@@ -718,6 +718,9 @@
     color: #1f2522; font: inherit; cursor: pointer; box-shadow: 0 12px 30px rgba(31, 37, 34, 0.2), 0 0 0 1px rgba(31, 37, 34, 0.06);
     transition: transform 0.12s ease; }
   .wsug__card:active { transform: scale(0.985); }
+  .wsug__card.is-loading { opacity: 0.7; pointer-events: none; }
+  .wsug__card.is-loading .wsug__go { animation: wsug-wait 0.9s ease-in-out infinite; }
+  @keyframes wsug-wait { 50% { transform: scale(0.88); } }
   .wsug__art { flex: none; width: 96px; position: relative; display: flex; align-items: center; justify-content: center; }
   .wsug__art > svg { width: 42px; height: 42px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; margin-bottom: 14px; }
   .wsug__route { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; align-items: center; }
@@ -1241,12 +1244,13 @@
 {% if shared %}<script>window.SHARED_WALK = {{ shared | tojson }};</script>{% endif %}
 {% include "_community_ui.html" %}
 {% include "_footprints_ui.html" %}
+{% include "_walk_sheet.html" %}
 {% if guest %}<script>window.GUEST = {{ {"left": guest.left, "allowed": guest_allowed} | tojson }};</script>{% endif %}
 {% if hotel %}{% set door = hotel.walks[0] if hotel.walks else none %}
 {# walk: the hotel's first walk from the door (the top one in the hotel builder), already on the map when a guest opens the link #}
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=63" defer></script>
+<script src="/static/js/walk-planner.js?v=64" defer></script>
 <script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}

@@ -454,7 +454,7 @@
       go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
       body.appendChild(go);
       card.appendChild(pic); card.appendChild(body);
-      card.addEventListener('click', function () { hideCoach(); ask(idea.query); });
+      card.addEventListener('click', function () { hideCoach(); previewIdea(idea, card); });
       slide.appendChild(card); suggTrack.appendChild(slide);
       suggDots.appendChild(suggEl('span', i === 0 ? 'is-on' : ''));
     });
@@ -476,6 +476,26 @@
       .then(function (r) { return r.json(); })
       .then(function (d) { if (mine === suggSeq) paintSugg((d && d.ideas) || []); })
       .catch(function () {});
+  }
+  // A tap on a walk card: preview the walk first (the walk pop-up: map, stops, time), then "Map this walk"
+  // puts it on the map. If no preview can be made here, the planner makes the walk instead.
+  function previewIdea(idea, card) {
+    var c = suggAt || (view ? view.center : START.center);
+    if (!window.MansfieldWalkSheet || !c) { ask(idea.query); return; }
+    card.classList.add('is-loading');
+    fetch('/api/walk-ideas/' + encodeURIComponent(idea.key) + '?' + new URLSearchParams({ lat: c[1].toFixed(5), lng: c[0].toFixed(5) }),
+          { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        card.classList.remove('is-loading');
+        if (!d || !d.ok || !d.walk) { ask(idea.query); return; }
+        var w = d.walk;
+        window.MansfieldWalkSheet.open(w, { onMap: function () {
+          showLinked(new URLSearchParams({ s: w.s, t: w.title }));
+          say(w.title + ' · ' + w.stops.length + ' stops. Tap Start when you’re ready.', true);
+        } });
+      })
+      .catch(function () { card.classList.remove('is-loading'); ask(idea.query); });
   }
   function queueSugg() { clearTimeout(suggTimer); suggTimer = setTimeout(loadSugg, 900); }
   Array.prototype.forEach.call(root.querySelectorAll('.walkplan__idea'), function (b) {
