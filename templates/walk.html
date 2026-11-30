@@ -656,6 +656,21 @@
   .walkplan .walkplan__mine-tabs { background: rgba(31, 37, 34, 0.06); }
   .walkplan .walkplan__mine-tabs button { color: var(--ink-quiet); }
   .walkplan .walkplan__mine-tabs button[aria-selected="true"] { background: var(--card); color: var(--forest); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+  /* Search the saved places by city */
+  .walkplan__mine-search { position: relative; display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0 14px; height: 44px;
+    border-radius: 999px; background: #fff; border: 1px solid rgba(31, 37, 34, 0.12); }
+  .walkplan__mine-search[hidden] { display: none; }
+  .walkplan__mine-search:focus-within { border-color: #2f5e3a; box-shadow: 0 0 0 3px rgba(47, 94, 58, 0.12); }
+  .walkplan__mine-search > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: rgba(31, 37, 34, 0.5); stroke-width: 2; stroke-linecap: round; }
+  .walkplan__mine-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: #1f2522; font: 500 16px var(--font-sans); outline: none; }
+  .walkplan__mine-sugg { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; border-radius: 16px;
+    background: #fff; box-shadow: 0 10px 28px rgba(31, 37, 34, 0.18); border: 1px solid rgba(31, 37, 34, 0.08); }
+  .walkplan__mine-sugg[hidden] { display: none; }
+  .walkplan__mine-sugg button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px;
+    border: 0; border-radius: 10px; background: none; color: #1f2522; font: 700 15px var(--font-sans); text-align: left; cursor: pointer; }
+  .walkplan__mine-sugg button:hover, .walkplan__mine-sugg button:focus-visible { background: rgba(47, 94, 58, 0.08); outline: none; }
+  .walkplan__mine-sugg button span { font-weight: 600; font-size: 13px; color: rgba(31, 37, 34, 0.5); }
+  .walkplan__mine-sugg .is-on span { color: #2f5e3a; }
   .walkplan .walkplan__mine-move button { background: rgba(31, 37, 34, 0.07); color: var(--ink-soft); }
   .walkplan .walkplan__build-name, .walkplan .walkplan__build-search { background-color: var(--card); border-color: rgba(31, 37, 34, 0.14); color: var(--ink-soft); }
   .walkplan .walkplan__build-name:focus, .walkplan .walkplan__build-search:focus { border-color: var(--forest); }
@@ -906,6 +921,13 @@
       <button type="button" role="tab" data-mine-view="places" aria-selected="true">Places</button>
       <button type="button" role="tab" data-mine-view="routes" aria-selected="false">My routes</button>
       <button type="button" role="tab" data-mine-view="groups" aria-selected="false">Friends</button>
+    </div>
+    {# Saved places by city (readers.my_places): search a city name; their cities are suggested as they type #}
+    <div class="walkplan__mine-search" id="walkplan-mine-search" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input type="search" id="walkplan-mine-q" placeholder="Search a city, e.g. Lisbon" autocomplete="off" autocapitalize="words"
+             spellcheck="false" maxlength="60" enterkeyhint="search" aria-label="Search your places by city">
+      <ul class="walkplan__mine-sugg" id="walkplan-mine-sugg" role="listbox" hidden></ul>
     </div>
     <p class="walkplan__mine-note" id="walkplan-mine-note"></p>
     <ol class="walkplan__mine-list" id="walkplan-mine-list"></ol>
@@ -1251,6 +1273,6 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=64" defer></script>
+<script src="/static/js/walk-planner.js?v=65" defer></script>
 <script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}

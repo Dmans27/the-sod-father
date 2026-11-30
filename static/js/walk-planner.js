@@ -767,19 +767,24 @@
   var myRoutes = null;       // [{id, title, stops: [{slug, name}]}] once loaded
   var building = null;       // the route being built or edited: {id, title, picks: [{slug, name}]}
   var mineTabs = document.getElementById('walkplan-mine-tabs');
+  var mineSearch = document.getElementById('walkplan-mine-search'), mineQ = document.getElementById('walkplan-mine-q');
+  var mineSugg = document.getElementById('walkplan-mine-sugg');
+  var mineCity = null, mineAsk = null;   // a city they picked, or a search to look up (null, null: the map's city)
   function setMine(open) {
     if (!mine) return;
     if (open) setDrawer(false);
     root.classList.toggle('mine-open', open);
     mine.setAttribute('aria-hidden', open ? 'false' : 'true');
     minePull.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) loadMine();
+    if (open) { mineCity = null; mineAsk = null; if (mineQ) mineQ.value = ''; loadMine(); }
     else if (typeof stopGroupPoll === 'function') stopGroupPoll();
   }
   function loadMine() {
     var c = (view && view.center) || START.center;
     mineNote.textContent = 'Loading your places…';
-    fetch('/api/my-places?lat=' + c[1].toFixed(5) + '&lng=' + c[0].toFixed(5), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    fetch('/api/my-places?lat=' + c[1].toFixed(5) + '&lng=' + c[0].toFixed(5) + (mineCity ? '&city=' + encodeURIComponent(mineCity) : '') +
+          (mineAsk ? '&q=' + encodeURIComponent(mineAsk) : ''),
+          { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (d) { mineData = d; paintMineView(); })
       .catch(function () { mineNote.textContent = 'Couldn’t load your places. Check your connection and try again.'; });
@@ -793,6 +798,8 @@
       });
     }
     stopGroupPoll();
+    if (mineSearch) mineSearch.hidden = true;   // the city search is for the Places view (paintMine shows it)
+    if (mineSugg) mineSugg.hidden = true;
     if (mineStops) mineStops.innerHTML = '';
     if (!building && !group) miniHide();
     if (building) paintBuilder();
@@ -811,9 +818,18 @@
   }
   function paintMine() {
     var d = mineData || {}, places = d.places || [], from = d.rankFrom || 3;
-    mineTitle.textContent = d.city ? 'My ' + d.city : 'My places here';
+    mineTitle.textContent = d.missing ? 'My ' + d.missing : d.city ? 'My ' + d.city : 'My places here';
     mineList.innerHTML = '';
     mineFoot.innerHTML = '';
+    if (mineSearch) mineSearch.hidden = !d.signedIn || !(d.cities || []).length;
+    if (d.missing) {   // a city they searched for, with nothing saved there yet
+      mineNote.textContent = '';
+      var none = el('li', 'walkplan__mine-empty', 'No saved places in ' + d.missing + ' yet. ');
+      var others = (d.cities || []).map(function (c) { return c.name; });
+      if (others.length) none.appendChild(document.createTextNode('You have places in ' + others.slice(0, 3).join(', ') + (others.length > 3 ? ' and more' : '') + '.'));
+      mineList.appendChild(none);
+      return;
+    }
     if (!d.signedIn) {
       mineNote.innerHTML = 'Save places from the map and build <b>your own ranking</b> to share with friends.';
       var a = el('a', 'walkplan__acct-btn', 'Sign in to start');
@@ -878,6 +894,52 @@
       }
     }
     mineFoot.appendChild(buildButton());   // saved places or any place from the directory search
+  }
+
+  // Search by city: their own cities come up as they type (and when the box is empty, all of them);
+  // Enter looks the name up, so "Wien" finds Vienna and a city with nothing saved says so.
+  function showCity(name, q) {
+    mineCity = name || null; mineAsk = q || null;
+    mineSugg.hidden = true;
+    mineQ.value = '';
+    mineQ.blur();
+    loadMine();
+  }
+  function paintSugg() {
+    var cities = (mineData && mineData.cities) || [], t = mineQ.value.trim().toLowerCase();
+    var hits = cities.filter(function (c) { return !t || c.name.toLowerCase().indexOf(t) >= 0; });
+    mineSugg.innerHTML = '';
+    hits.slice(0, 8).forEach(function (c) {
+      var li = el('li'), b = el('button', c.name === (mineData && mineData.city) ? 'is-on' : '', c.name);
+      b.type = 'button';
+      b.setAttribute('role', 'option');
+      b.appendChild(el('span', '', c.count + (c.count === 1 ? ' place' : ' places')));
+      b.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep the box focused until the click lands
+      b.addEventListener('click', function () { showCity(c.name); });
+      li.appendChild(b); mineSugg.appendChild(li);
+    });
+    if (!hits.length && t) {
+      var li2 = el('li'), s = el('button', '', 'Search “' + mineQ.value.trim() + '”');
+      s.type = 'button';
+      s.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      s.addEventListener('click', function () { showCity(null, mineQ.value.trim()); });
+      li2.appendChild(s); mineSugg.appendChild(li2);
+    }
+    mineSugg.hidden = !mineSugg.children.length;
+  }
+  if (mineQ) {
+    mineQ.addEventListener('focus', paintSugg);
+    mineQ.addEventListener('input', paintSugg);
+    mineQ.addEventListener('blur', function () { setTimeout(function () { mineSugg.hidden = true; }, 150); });
+    mineQ.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { mineSugg.hidden = true; mineQ.blur(); return; }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      var t = mineQ.value.trim();
+      if (!t) { showCity(null, null); return; }   // empty: back to the map's city
+      var exact = ((mineData && mineData.cities) || []).filter(function (c) { return c.name.toLowerCase() === t.toLowerCase(); })[0];
+      showCity(exact ? exact.name : null, exact ? null : t);
+    });
   }
 
   // ── My routes: the ones they built ("Date night") ─────────────────────

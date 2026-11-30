@@ -677,20 +677,109 @@ def _listing_slug(url):
     return m.group(1) if m else ""
 
 
-def my_places(reader_id, lat, lng):
-    """The reader's saved places near (lat, lng): ranked order first, then newest saves."""
+# ── Saved places by city ──────────────────────────────────────────────
+# Each saved place remembers its city (saved_places.city, filled the first time the list is shown): the
+# home city when it's within MY_PLACES_RADIUS_M of its centre, else the nearest city the directory knows,
+# else the town in its address. "My places" shows one city at a time; a search box finds another one.
+_city_col_ready = False
+_city_cache = {}
+
+
+def _city_col():
+    global _city_col_ready
+    if _city_col_ready:
+        return
+    try:
+        db.execute("ALTER TABLE saved_places ADD COLUMN city TEXT")
+    except Exception:  # noqa: BLE001 -- already there
+        pass
+    _city_col_ready = True
+
+
+def _town_in(address):
+    """'Siebensterngasse 25, 1070 Wien, Austria' -> 'Wien' (the part before the country, postcode dropped)."""
+    parts = [p.strip() for p in str(address or "").split(",") if p.strip()]
+    if len(parts) >= 2:
+        town = re.sub(r"^[A-Z]{0,3}-?\d[\d\s-]*", "", parts[-2]).strip()
+        if re.search(r"[^\W\d_]", town):
+            return town[:60]
+    return ""
+
+
+def _place_city(lat, lng, address):
+    home = _city_near(lat, lng)
+    if home:
+        return home
+    key = (round(lat, 1), round(lng, 1))   # about 10 km: one lookup for a whole town
+    if key not in _city_cache:
+        name = ""
+        try:
+            import city_feed
+            found = city_feed.city_at(lat, lng)
+            name = (found or {}).get("name") or ""
+        except Exception as exc:  # noqa: BLE001
+            print("readers: city lookup failed:", exc)
+        _city_cache[key] = name[:60]
+    return _city_cache[key] or _town_in(address) or "Elsewhere"
+
+
+def my_places(reader_id, lat, lng, city=None, q=None):
+    """The reader's saved places in one city: ranked order first, then newest saves.
+    Returns (places, the city shown, every city with how many places, the city searched for that has none).
+    q (a search, "lisbon", "Wien") picks the city: one of theirs by name, else the place the directory finds for
+    it, if they've saved places there. Without q: `city` when they have places there, else the city the map is
+    over, else the one with the most places."""
     _ranks_table()
+    _city_col()
     rows = db.query(
-        "SELECT p.place_key, p.name, p.category, p.address, p.lat, p.lng, p.photo_url, p.listing_url, p.created_at, "
+        "SELECT p.place_key, p.name, p.category, p.address, p.lat, p.lng, p.photo_url, p.listing_url, p.created_at, p.city, "
         "r.pos FROM saved_places p LEFT JOIN place_ranks r ON r.reader_id = p.reader_id AND r.place_key = p.place_key "
         "WHERE p.reader_id = :r", r=reader_id)
-    near = [r for r in rows if _dist_m(lat, lng, r["lat"], r["lng"]) <= MY_PLACES_RADIUS_M]
+    for r in rows:
+        if not r.get("city"):
+            r["city"] = _place_city(r["lat"], r["lng"], r["address"])
+            try:
+                db.execute("UPDATE saved_places SET city = :c WHERE reader_id = :r AND place_key = :k",
+                           c=r["city"], r=reader_id, k=r["place_key"])
+            except Exception as exc:  # noqa: BLE001
+                print("readers: could not store a place's city:", exc)
+    counts = {}
+    for r in rows:
+        counts[r["city"]] = counts.get(r["city"], 0) + 1
+    cities = [{"name": n, "count": c} for n, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    if q:
+        ql = q.lower()
+        shown = (next((n for n in counts if n.lower() == ql), None)
+                 or next((n for n in counts if n.lower().startswith(ql)), None))
+        if not shown:   # another name for one of their cities ("Wien"), or a city they haven't saved anything in
+            spot = None
+            try:
+                import city_feed
+                hits = city_feed.find_cities(q)
+                spot = hits[0] if hits else None
+            except Exception as exc:  # noqa: BLE001
+                print("readers: city search failed:", exc)
+            if spot:
+                there = [r for r in rows if _dist_m(spot["lat"], spot["lng"], r["lat"], r["lng"]) <= MY_PLACES_RADIUS_M]
+                if there:
+                    shown = there[0]["city"]
+            if not shown:
+                return [], None, cities, ((spot or {}).get("name") or q)[:60]
+    else:
+        shown = city if city in counts else None
+    if not shown:   # the city the map is over: the one with a saved place nearest the map's middle
+        near = [r for r in rows if _dist_m(lat, lng, r["lat"], r["lng"]) <= MY_PLACES_RADIUS_M]
+        if near:
+            shown = min(near, key=lambda r: _dist_m(lat, lng, r["lat"], r["lng"]))["city"]
+    if not shown and counts:
+        shown = max(counts, key=counts.get)
+    near = [r for r in rows if r["city"] == shown]
     near.sort(key=lambda r: (r["pos"] is None, r["pos"] if r["pos"] is not None else 0, r["created_at"]))
     return [{
         "key": r["place_key"], "name": r["name"], "category": r["category"], "address": r["address"],
         "photo": r["photo_url"], "slug": _listing_slug(r["listing_url"]),
         "directions": f"https://www.google.com/maps/dir/?api=1&destination={r['lat']},{r['lng']}&travelmode=walking",
-    } for r in near]
+    } for r in near], shown, cities, None
 
 
 def _map_point():
@@ -705,19 +794,23 @@ def _map_point():
 
 @readers_bp.get("/api/my-places")
 def api_my_places():
-    """{signedIn, city, ranked, rankFrom, places: [...]} for the map's middle (?lat&lng)."""
+    """{signedIn, city, cities, ranked, rankFrom, places: [...]}: one city's saved places (?city=, else the
+    city at the map's middle ?lat&lng), and every city they've saved places in ([{name, count}])."""
     reader = current_reader()
     lat, lng = _map_point()
-    city = _city_near(lat, lng)
     if not reader:
-        return jsonify(signedIn=False, city=city, ranked=False, rankFrom=RANK_FROM, places=[])
+        return jsonify(signedIn=False, city=_city_near(lat, lng), cities=[], ranked=False, rankFrom=RANK_FROM, places=[])
     try:
-        places = my_places(reader["id"], lat, lng)
+        places, city, cities, missing = my_places(reader["id"], lat, lng, (request.args.get("city") or "").strip()[:60] or None,
+                                                  " ".join((request.args.get("q") or "").split())[:60] or None)
     except Exception as exc:
         print("readers: could not load my places:", exc)
         return jsonify(error="unavailable"), 503
-    return jsonify(signedIn=True, city=city, ranked=len(places) >= RANK_FROM, rankFrom=RANK_FROM,
-                   name=reader["display_name"], places=places)
+    if missing:   # searched for a city they haven't saved places in
+        return jsonify(signedIn=True, city=None, missing=missing, cities=cities, ranked=False, rankFrom=RANK_FROM,
+                       name=reader["display_name"], places=[])
+    return jsonify(signedIn=True, city=city or _city_near(lat, lng), cities=cities, ranked=len(places) >= RANK_FROM,
+                   rankFrom=RANK_FROM, name=reader["display_name"], places=places)
 
 
 @readers_bp.post("/api/my-places/order")
