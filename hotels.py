@@ -11,6 +11,7 @@ Hotel links: a guest guide built on the walk map, one link per hotel.
   POST /admin/hotels/<id>/fill       fill a hotel's favourites and walks from the directory around it
   POST /admin/hotels/<id>/toggle     pause / switch on a hotel's link
   POST /admin/hotels/preview         the guest page for the form as it stands, not saved (the builder's phone preview)
+  GET  /admin/hotels/places          directory places around the hotel for the builder's picker (?lat&lng&q&group&mins)
 
 Opening a hotel link marks the visit (session["hotel_guest"]) so walk_planner.py lets that phone plan
 walks without signing in: HOTEL_GUEST_LIMIT walks a day per phone (default 10), HOTEL_DAILY_CAP per hotel
@@ -27,7 +28,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from sqlalchemy.exc import IntegrityError
 
 import db
@@ -335,6 +336,45 @@ def _parse(f, strict=True):
     return {"name": name, "slug": slug, "address": " ".join(str(f.get("address") or "").split())[:200],
             "city": " ".join(str(f.get("city") or "").split())[:80], "lat": lat, "lng": lng,
             "welcome": str(f.get("welcome") or "").strip()[:400], "picks": picks, "walks": walks, "missing": missing}, None
+
+
+PICK_GROUPS = ("coffee", "food", "bars", "wine", "sights", "shops", "rooftops")
+
+
+@hotels_bp.get("/admin/hotels/places")
+@owner_required
+def admin_places():
+    """The builder's "Pick from the directory" list: places within a few minutes' walk of the hotel,
+    nearest first, optionally one kind (?group) or matching words (?q, name, kind or notes)."""
+    try:
+        lat, lng = float(request.args.get("lat")), float(request.args.get("lng"))
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(error="Add the hotel's latitude and longitude first.", places=[]), 400
+    try:
+        mins = max(2, min(30, int(request.args.get("mins") or 10)))
+    except ValueError:
+        mins = 10
+    q = " ".join(str(request.args.get("q") or "").split())[:80]
+    group = request.args.get("group") if request.args.get("group") in PICK_GROUPS else ""
+    params = {"radius": round(mins * 80 / 1.3), "limit": 60}   # about mins on foot (see _walk_min)
+    if group:
+        params["groups"] = group
+    if q:
+        params["q"] = q
+    try:
+        places = _near(lat, lng, **params)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(error=f"Couldn't reach the directory: {exc}", places=[]), 502
+    words = [w for w in q.lower().split() if len(w) > 1]
+    if words:   # a search: only places that match it (the directory just sorts by it)
+        places = [p for p in places if p.get("matched") or all(w in (p.get("name") or "").lower() for w in words)]
+    out = [{"slug": p["slug"], "name": p.get("name") or p["slug"], "category": p.get("category") or "",
+            "group": p.get("group") or "other", "rating": p.get("rating"), "count": p.get("ratingCount"),
+            "mine": p.get("myRating"), "mins": _walk_min(p["distance"]) if p.get("distance") is not None else None}
+           for p in places if p.get("group") != "hotels"]
+    return jsonify(places=out)
 
 
 @hotels_bp.post("/admin/hotels/preview")
