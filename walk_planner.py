@@ -1,6 +1,6 @@
 """
 "Plan a walk" -- readers ask, by typing or speaking, for something like
-"3 highly rated coffee shops near me", and get a walking route on the map
+"3 highly rated coffee shops in this area", and get a walking route on the map
 built from the places in the directory app.
 
   GET  /walk                    the page (static/js/walk-planner.js)
@@ -10,6 +10,8 @@ built from the places in the directory app.
                                 polygon = the shape they drew with a finger [[lng, lat], ...]
                                           (circle is then the circle around it, used for the search)
   POST /api/walk-plan/voice     a short voice recording -> its text
+  GET  /api/walk-ideas?lat&lng&hour   the swipe cards above the ask bar: walk ideas that work here (enough
+                                places nearby), in an order that suits the time of day. A tap asks for that walk.
 
 How a walk is made (the AI never picks places from memory):
   1. The model turns the request into search settings: where (near me, a
@@ -1268,3 +1270,102 @@ try:   # the admin app's "owner only" check; without it (tests) the page is simp
     walk_bp.add_url_rule("/admin/walk-insights", "walk_insights", _owner_required(_insights_view))
 except ImportError:
     pass
+
+
+# ── Walk ideas: the swipe cards above the ask bar ────────────────────────
+# Each idea is a ready-made request for the planner. A card only shows where the directory has enough of
+# its kind of place within about 15 minutes' walk (counted here, no AI involved); a tap plans the walk.
+WALK_IDEAS = {
+    "coffee": {"title": "Coffee walk", "groups": "coffee", "noun": ("café", "cafés"),
+               "line": "Specialty coffee and classic cafés, one cup at a time.",
+               "query": "A coffee walk: 3 great cafés in this area, in walking order"},
+    "sweet": {"title": "Sweet tooth", "groups": "food,coffee", "noun": ("sweet spot", "sweet spots"),
+              "words": "cake bakery pastry konditorei dessert sweets gelato ice cream chocolate patisserie",
+              "line": "Cakes, pastries and the best bakery nearby.",
+              "query": "A sweet tooth walk: 3 places for cake, pastries or a bakery in this area"},
+    "food": {"title": "Food walk", "groups": "food", "noun": ("restaurant", "restaurants"),
+             "line": "Good places to eat, close together.",
+             "query": "A food walk: 3 highly rated places to eat in this area"},
+    "sights": {"title": "Sights walk", "groups": "sights", "noun": ("sight", "sights"),
+               "line": "The landmarks worth seeing, in walking order.",
+               "query": "A sights walk: 3 landmarks and sights worth seeing in this area"},
+    "beer": {"title": "Beer walk", "groups": "bars", "noun": ("bar", "bars"),
+             "line": "Craft taps and a proper local pub or two.",
+             "query": "A beer walk: 3 good bars for a beer in this area"},
+    "wine": {"title": "Wine walk", "groups": "wine,bars", "noun": ("bar", "bars"),
+             "line": "A glass here, a glass there.",
+             "query": "A wine walk: 3 wine bars in this area"},
+}
+IDEA_ORDER = [   # (from hour, ideas first to last)
+    (5, ["coffee", "sweet", "sights", "food", "beer", "wine"]),
+    (11, ["food", "coffee", "sights", "sweet", "beer", "wine"]),
+    (15, ["coffee", "sweet", "sights", "beer", "wine", "food"]),
+    (18, ["beer", "wine", "food", "sights", "coffee", "sweet"]),
+]
+IDEA_MINUTES = 15
+IDEA_MIN_PLACES = 3
+_ideas_cache = {}
+
+
+def _idea_counts(lat, lng):
+    """How many places of each idea's kind are within IDEA_MINUTES on foot. Cached for an hour per ~1 km square."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from hotels import _near
+    key = (round(lat, 2), round(lng, 2))
+    hit = _ideas_cache.get(key)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    radius = round(IDEA_MINUTES * 80 / 1.3)
+
+    def count(name):
+        idea = WALK_IDEAS[name]
+        params = {"radius": radius, "limit": 60, "groups": idea["groups"]}
+        if idea.get("words"):
+            params["q"] = idea["words"]
+        places = _near(lat, lng, **params)
+        if idea.get("words"):
+            places = [p for p in places if p.get("matched")]
+        return name, len(places)
+
+    with ThreadPoolExecutor(max_workers=len(WALK_IDEAS)) as pool:
+        counts = dict(pool.map(lambda n: _safe_count(count, n), WALK_IDEAS))
+    if len(_ideas_cache) > 500:
+        _ideas_cache.clear()
+    _ideas_cache[key] = (time.time(), counts)
+    return counts
+
+
+def _safe_count(fn, name):
+    try:
+        return fn(name)
+    except Exception as exc:  # noqa: BLE001 -- one slow kind shouldn't hide the rest
+        print("walk ideas: could not count", name, exc)
+        return name, 0
+
+
+@walk_bp.get("/api/walk-ideas")
+def api_walk_ideas():
+    try:
+        lat, lng = float(request.args.get("lat")), float(request.args.get("lng"))
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(ideas=[])
+    try:
+        hour = int(request.args.get("hour")) % 24
+    except (TypeError, ValueError):
+        hour = 12
+    order = IDEA_ORDER[-1][1] if hour < IDEA_ORDER[0][0] else [o for h, o in IDEA_ORDER if hour >= h][-1]
+    counts = _idea_counts(lat, lng)
+    ideas = []
+    for name in order:
+        n = counts.get(name, 0)
+        if n < IDEA_MIN_PLACES:
+            continue
+        idea = WALK_IDEAS[name]
+        ideas.append({"key": name, "title": idea["title"], "line": idea["line"], "query": idea["query"],
+                      "meta": f"3 stops · {n if n < 60 else '60+'} {idea['noun'][0] if n == 1 else idea['noun'][1]} nearby"})
+    reply = jsonify(ideas=ideas[:5])
+    reply.headers["Cache-Control"] = "private, max-age=300"
+    return reply

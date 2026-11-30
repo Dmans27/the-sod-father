@@ -419,6 +419,65 @@
   }
 
   form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); });
+  // Typing: the walk-idea cards step aside (CSS .is-typing)
+  input.addEventListener('focus', function () { root.classList.add('is-typing'); });
+  input.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== input) root.classList.remove('is-typing'); }, 150); });
+
+  // ── Walk ideas: one card at a time above the ask bar (/api/walk-ideas) ──
+  // Swipe for the next; a tap plans that walk where the map is. Reloaded when the map moves well away.
+  var sugg = document.getElementById('walkplan-sugg'), suggTrack = document.getElementById('walkplan-sugg-track');
+  var suggDots = document.getElementById('walkplan-sugg-dots'), suggAt = null, suggSeq = 0, suggTimer = null;
+  var SUGG_ART = {
+    coffee: ['#2f5e3a', '#e7f1dd', '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 1 1.2 1 2.2M11.5 3.5c0 1 1 1.2 1 2.2"/>'],
+    sweet: ['#a4503f', '#f6e3de', '<path d="M4 20h16M5 20v-7h14v7"/><path d="M5 15c2 1.3 3.5 1.3 5 0 1.5 1.3 3 1.3 4.5 0 1.5 1.3 3 1.3 4.5 0"/><path d="M12 13V9M12 6.5c.8-.8.8-1.8 0-2.5-.8.7-.8 1.7 0 2.5z"/>'],
+    food: ['#3d6b4a', '#e9efe1', '<path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2 1.5-3 4-3 7h3"/>'],
+    sights: ['#3d5a7a', '#e2e9f1', '<path d="M3 20h18M5 20v-8M9.5 20v-8M14.5 20v-8M19 20v-8M3 10l9-6 9 6z"/>'],
+    beer: ['#8a6a3c', '#f4e9d8', '<path d="M6 7h9v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M15 10h2a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2"/><path d="M6 7a2.5 2.5 0 0 1 2-3 3 3 0 0 1 5 0 2.5 2.5 0 0 1 2 3"/><path d="M9 11v6M12 11v6"/>'],
+    wine: ['#6e3550', '#f1e1e8', '<path d="M8 3h8v5a4 4 0 0 1-8 0z"/><path d="M12 12v8M8.5 20h7"/>']
+  };
+  function suggEl(tag, cls, text) { var n = document.createElement(tag); n.className = cls; if (text != null) n.textContent = text; return n; }
+  function paintSugg(ideas) {
+    suggTrack.innerHTML = ''; suggDots.innerHTML = '';
+    ideas.forEach(function (idea, i) {
+      var art = SUGG_ART[idea.key] || SUGG_ART.coffee;
+      var slide = suggEl('div', 'wsug__slide');
+      var card = suggEl('button', 'wsug__card'); card.type = 'button';
+      card.setAttribute('aria-label', idea.title + '. ' + idea.meta + '. Plan this walk');
+      var pic = suggEl('span', 'wsug__art'); pic.style.background = art[1]; pic.style.color = art[0];
+      pic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + art[2] + '</svg><span class="wsug__route"><i>1</i><b></b><i>2</i><b></b><i>3</i></span>';
+      var body = suggEl('span', 'wsug__body');
+      body.appendChild(suggEl('span', 'wsug__kick', 'Walk near you · ' + (i + 1) + ' of ' + ideas.length));
+      body.appendChild(suggEl('span', 'wsug__title', idea.title));
+      body.appendChild(suggEl('span', 'wsug__meta', idea.meta));
+      body.appendChild(suggEl('span', 'wsug__line', idea.line));
+      var go = suggEl('span', 'wsug__go'); go.style.background = art[0];
+      go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>';
+      body.appendChild(go);
+      card.appendChild(pic); card.appendChild(body);
+      card.addEventListener('click', function () { hideCoach(); ask(idea.query); });
+      slide.appendChild(card); suggTrack.appendChild(slide);
+      suggDots.appendChild(suggEl('span', i === 0 ? 'is-on' : ''));
+    });
+    suggTrack.scrollLeft = 0;
+    sugg.hidden = !ideas.length;
+  }
+  suggTrack.addEventListener('scroll', function () {
+    var i = Math.round(suggTrack.scrollLeft / Math.max(1, suggTrack.clientWidth));
+    Array.prototype.forEach.call(suggDots.children, function (d, k) { d.classList.toggle('is-on', k === i); });
+  }, { passive: true });
+  function loadSugg() {
+    var c = view ? view.center : (meLast ? [meLast.lng, meLast.lat] : START.center);
+    if (!c) return;
+    if (suggAt && Math.abs(suggAt[0] - c[0]) < 0.008 && Math.abs(suggAt[1] - c[1]) < 0.006) return;   // about 600 m: same cards
+    suggAt = c;
+    var mine = ++suggSeq;
+    fetch('/api/walk-ideas?' + new URLSearchParams({ lat: c[1].toFixed(4), lng: c[0].toFixed(4), hour: new Date().getHours() }),
+          { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (mine === suggSeq) paintSugg((d && d.ideas) || []); })
+      .catch(function () {});
+  }
+  function queueSugg() { clearTimeout(suggTimer); suggTimer = setTimeout(loadSugg, 900); }
   Array.prototype.forEach.call(root.querySelectorAll('.walkplan__idea'), function (b) {
     b.addEventListener('click', function () { setDrawer(false); input.value = b.textContent; ask(b.textContent); });
   });
@@ -543,7 +602,8 @@
     paintArea();
     loadMap(exploreUrl(), 'explore');
     if (HOTEL) setTabsOn(true);
-    say(hadWalk ? 'Walk cleared. Ask for a new walk below.' : 'Area cleared. Draw a new one, or just ask below.', false);
+    if (sugg && !sugg.hidden && suggTrack.children.length) msg.hidden = true;   // the walk-idea cards are back: they say it
+    else say(hadWalk ? 'Walk cleared. Ask for a new walk below.' : 'Area cleared. Draw a new one, or just ask below.', false);
   }
   clearBtn.addEventListener('click', clearWalk);
   intro.querySelector('.walkplan__intro-close').addEventListener('click', function () { intro.hidden = true; });
@@ -1733,6 +1793,7 @@
       var c = e.data.center, r = Number(e.data.radius), z = Number(e.data.zoom);
       if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && r > 0) {
         view = { center: [Number(c[0]), Number(c[1])], radius: Math.round(r), zoom: isFinite(z) ? z : START.zoom };
+        if (!plan) queueSugg();
       }
       if (e.data.byUser && !plan) intro.hidden = true;   // they're looking around: get the welcome out of the way
       if (e.data.byUser) { if (!HOTEL) setTabsOn(false); setTools(false); movedByHand = true; }   // a hotel's Guide tab stays put   // moved the map and let go: tuck News and Saved away again
@@ -2312,6 +2373,7 @@
   // Opened with a walk in the link (a saved route)? If not, start on the explore map.
   if (!showLinked() && !hotelDoorWalk()) { loadMap(exploreUrl(), 'explore'); if (!groupLink) welcome(); }
   if (HOTEL) setTabsOn(true);   // guests see the Guide tab straight away (no tap on the map first)
+  setTimeout(function () { if (!suggAt) loadSugg(); }, 2500);   // the walk-idea cards, if the map hasn't said where it is yet
   // /walk?ask=... ("Plan a walk in Chicago" on the stories feed): plan it straight away.
   (function () {
     var asked = (new URLSearchParams(location.search || '').get('ask') || '').trim().slice(0, 200);
