@@ -506,6 +506,18 @@
     return true;
   }
 
+  // A hotel link opens with the hotel's walk from the door already on the map, ready to Start.
+  // (Its other walks and favourites are in Guide; "New walk" goes back to the open map.)
+  function hotelDoorWalk() {
+    var w = HOTEL && HOTEL.walk;
+    if (!w || !w.s || groupLink) return false;
+    if (!showLinked(new URLSearchParams({ s: w.s, t: w.title || 'A walk from our door' }))) return false;
+    try { localStorage.setItem('mf-hotel-welcomed-' + HOTEL.slug, '1'); } catch (e) {}
+    say('Welcome from ' + HOTEL.name + '! Here’s our walk from the door: ' + (w.title || 'a walk from our door') +
+        '. Tap Start when you’re ready, or open Guide for our favourite places.', true, true);
+    return true;
+  }
+
   // ── Clearing the walk ─────────────────────────────────────────────────
   // Back to the explore map, at the same spot, ready for a new question.
   function clearWalk() {
@@ -1531,6 +1543,7 @@
   // News and Saved stay tucked away until you tap the map once; they then stay until you
   // move the map yourself (they go when the map comes to rest), so the map is clear while you look around.
   function setTabsOn(on) {
+    if (HOTEL) on = true;   // a hotel guide always shows its Guide tab
     if (on === root.classList.contains('tabs-on')) return;
     root.classList.toggle('tabs-on', on);
     sendInsets();
@@ -2296,7 +2309,7 @@
     setMine(true);
   })();
   // Opened with a walk in the link (a saved route)? If not, start on the explore map.
-  if (!showLinked()) { loadMap(exploreUrl(), 'explore'); if (!groupLink) welcome(); }
+  if (!showLinked() && !hotelDoorWalk()) { loadMap(exploreUrl(), 'explore'); if (!groupLink) welcome(); }
   if (HOTEL) setTabsOn(true);   // guests see the Guide tab straight away (no tap on the map first)
   // /walk?ask=... ("Plan a walk in Chicago" on the stories feed): plan it straight away.
   (function () {
