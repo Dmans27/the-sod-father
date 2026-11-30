@@ -3091,3 +3091,30 @@ html .article-sheet .article-sheet__hero--top + .article-sheet__header { padding
 .push-card__no { border: 1px solid rgba(47, 94, 58, 0.25); background: #fff; color: #2f5e3a; }
 .push-card__yes { border: 0; background: #2f5e3a; color: #fff; }
 @keyframes push-card-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ══ Matcha House on stories (Dec 2026) ══
+   Stories use the app's palette on a white page: soft black #1f2522 text, forest #2f5e3a for titles,
+   links and buttons, matcha #9cc77f under links, bamboo #c69255 for quotes and small accents (dark bamboo
+   #8a6a3c where it's text). White stays the background (Danny's call: no cream behind stories). The dark
+   theme (html.is-dark / .is-dark) is untouched: its own colours win over these. */
+:root {
+  --ink: #1f2522;
+  --ink-soft: rgba(31, 37, 34, 0.76);
+  --ink-faint: rgba(31, 37, 34, 0.6);
+  --line: rgba(31, 37, 34, 0.09);
+  --fairway: #2f5e3a;
+  --fairway-deep: #2f5e3a;
+  --gold: #8a6a3c;
+  --matcha: #9cc77f;
+  --bamboo: #c69255;
+}
+/* The brand: soft black "Local", the app's green "Lane" */
+html:not(.is-dark) .site-brand { color: #1f2522; }
+/* Story parts */
+.article__pill, .story-row__pill { color: #2f5e3a; background: rgba(47, 94, 58, 0.1); }
+html:not(.is-dark) body:not(.is-dark) .article__meta { color: #8a6a3c; }
+.article__quote { border-left-color: #c69255; }
+.article__content p a, .article__content li a { text-decoration-color: rgba(156, 199, 127, 0.9); }
+.article__content p a:hover, .article__content li a:hover { text-decoration-color: #2f5e3a; }
+html:not(.is-dark) .article__photo img { box-shadow: 0 2px 14px rgba(31, 37, 34, 0.12); }
+html:not(.is-dark) .story-action--save.is-saved { color: #c69255; }
