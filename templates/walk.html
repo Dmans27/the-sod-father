@@ -850,6 +850,31 @@
   .walkplan__gout-yes { background: #2f5e3a; color: #fff; }
   .walkplan__gout-in { background: #fff; color: #2f5e3a; border: 1px solid rgba(47, 94, 58, 0.25); }
   .walkplan__gout-no { border: 0; background: none; padding: 10px; color: rgba(31, 37, 34, 0.6); font: 700 15px var(--font-sans); cursor: pointer; }
+  /* ══ One look (Nov 2026): light paper everywhere on this page; forest green is the main action
+     (send, + and the pressed pencil), outlined paper is everything else. The camera stays dark, as cameras do. ══ */
+  .walkplan .walkplan__go { background: #2f5e3a; color: #f6f3ec; }
+  .walkplan .walkplan__bar-plus { background: #2f5e3a; color: #f6f3ec; box-shadow: 0 4px 12px rgba(47, 94, 58, 0.28); }
+  .walkplan .walkplan__bar-btn.is-on { background: #2f5e3a; color: #f6f3ec; }
+  /* The post screen (pulses): paper, like the rest */
+  .pz { background: #f6f3ec; color: #1f2522; }
+  .pz__title { color: #1f2522; }
+  .pz__close, .pz__rm, .pz__tag-x { background: rgba(31, 37, 34, 0.07); color: #1f2522; }
+  .pz__where { color: #2f5e3a; }
+  .pz__add { background: #fff; border-color: rgba(31, 37, 34, 0.1); color: #1f2522; }
+  .pz__add svg { stroke: #2f5e3a; }
+  .pz__note, .pz__len, .pz__hint, .pz__empty, .pz__find-list button span { color: rgba(31, 37, 34, 0.6); }
+  .pz__clip { background: #fff; border-color: rgba(31, 37, 34, 0.08); }
+  .pz__thumb { background: #e9e5da; }
+  .pz__tagbtn { border-color: rgba(47, 94, 58, 0.45); color: #2f5e3a; }
+  .pz__tag { background: rgba(47, 94, 58, 0.1); color: #2f5e3a; }
+  .pz__find-in { background: #fff; border-color: rgba(31, 37, 34, 0.14); color: #1f2522; }
+  .pz__find-in:focus { border-color: #2f5e3a; }
+  .pz__find-list button { color: #1f2522; }
+  .pz__find-list button:active { background: rgba(47, 94, 58, 0.08); }
+  .pz__bar { background: rgba(31, 37, 34, 0.1); }
+  .pz__bar i { background: #2f5e3a; }
+  .pz__post { background: #2f5e3a; color: #f6f3ec; }
+  .pz-toast { background: rgba(31, 37, 34, 0.94); color: #f6f3ec; }
 </style>
 {% endblock %}
 
