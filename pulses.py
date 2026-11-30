@@ -1,8 +1,8 @@
 """
 Pulses: short videos on the map that disappear after 8 hours.
 
-Anyone signed in (with a verified email) posts one or more clips from where they are; each clip is cut to its
-first 8 seconds and can tag a place. A post shows as a pulsing circle in the middle of the DISTRICT it was posted
+Anyone signed in (with a verified email) posts one or more clips from where they are: videos (recorded up to
+8 seconds, or picked and cut to their first 8) and photos (shown for 5 seconds). Each can tag a place. A post shows as a pulsing circle in the middle of the DISTRICT it was posted
 from (Neubau, Wieden...; a neighbourhood or the city where there are no districts) -- never the exact spot, and
 we never store where the person stood. Everyone sees every live pulse. Tap one and the page plays that
 district's clips, newest first. After 8 hours a post and its videos are deleted (the sweep below).
@@ -10,8 +10,8 @@ district's clips, newest first. After 8 hours a post and its videos are deleted 
   GET    /api/pulses?lat&lng           live pulses near there: [{id, lat, lng, count, thumb, label}]  (one per district)
   GET    /api/pulses/<pulse id>         that district's clips: [{post, video, poster, place, by, mine, ago, left}]
   POST   /api/pulses/where {lat, lng}   the district you'd post to ({name, label})
-  POST   /api/pulses/sign               signed upload settings: the page uploads straight to Cloudinary
-  POST   /api/pulses {lat, lng, clips: [{public_id, place_slug?, place_name?}]}   post them (up to 10)
+  POST   /api/pulses/sign {kind}        signed upload settings (kind video or photo): the page uploads straight to Cloudinary
+  POST   /api/pulses {lat, lng, clips: [{public_id, kind?, seconds?, place_slug?, place_name?}]}   post them (up to 10)
   DELETE /api/pulses/post/<id>          take your own post down now
   POST   /api/pulses/post/<id>/report   two reports hide a post until the owner looks at it
   POST   /api/pulses/post/<id>/block    block the person who posted it (same reader_blocks as comments)
@@ -49,9 +49,14 @@ MAX_CLIPS_PER_DAY = int(os.environ.get("PULSE_DAILY_CLIPS", "30"))
 HIDE_AFTER_REPORTS = 2
 NEAR_KM = 60
 SWEEP_EVERY = 300          # seconds
-# The copy the app plays: the first 8 seconds, at most 720x1280, compressed for phones.
+PHOTO_SECONDS = 5
+# The copy the app plays: at most 720x1280, compressed for phones. Videos longer than 8 seconds are cut to their
+# first 8 (PLAY); shorter ones play whole (PLAY_WHOLE: no end point past the end of the clip).
 PLAY = f"so_0,eo_{CLIP_SECONDS},c_limit,w_720,h_1280,q_auto"
+PLAY_WHOLE = "c_limit,w_720,h_1280,q_auto"
 POSTER = "so_0,c_fill,w_240,h_240,q_auto"
+PHOTO = "c_limit,w_1080,h_1920,q_auto"
+PHOTO_THUMB = "c_fill,w_240,h_240,q_auto"
 _ready = False
 _last_sweep = 0.0
 _sweep_lock = threading.Lock()
@@ -85,6 +90,11 @@ def _tables():
             place_slug  TEXT,
             place_name  TEXT
         )""")
+    for col in ("kind TEXT", "seconds REAL"):   # added later: photos, and each video's own length
+        try:
+            db.execute("ALTER TABLE pulse_clips ADD COLUMN " + col)
+        except Exception:  # noqa: BLE001 -- already there
+            pass
     db.execute("""
         CREATE TABLE IF NOT EXISTS pulse_reports (
             post_id     TEXT NOT NULL,
@@ -131,24 +141,41 @@ def _folder(reader_id):
     return "pulses/" + hmac.new(secret, reader_id.encode(), hashlib.sha256).hexdigest()[:20]
 
 
-def video_url(public_id):
+def _whole(seconds):
+    """Is this video short enough to play as it is (no cut)?"""
+    try:
+        return 0 < float(seconds) <= CLIP_SECONDS + 0.25
+    except (TypeError, ValueError):
+        return False
+
+
+def video_url(public_id, kind="video", seconds=None):
+    """What the app shows: the photo, or the video (whole when it's 8 seconds or less, else its first 8)."""
     c = cloudinary()
-    return f"{_res_base()}/{c['cloud']}/video/upload/{PLAY}/{public_id}.mp4" if c else ""
+    if not c:
+        return ""
+    if kind == "photo":
+        return f"{_res_base()}/{c['cloud']}/image/upload/{PHOTO}/{public_id}.jpg"
+    return f"{_res_base()}/{c['cloud']}/video/upload/{PLAY_WHOLE if _whole(seconds) else PLAY}/{public_id}.mp4"
 
 
-def poster_url(public_id):
+def poster_url(public_id, kind="video"):
     c = cloudinary()
-    return f"{_res_base()}/{c['cloud']}/video/upload/{POSTER}/{public_id}.jpg" if c else ""
+    if not c:
+        return ""
+    if kind == "photo":
+        return f"{_res_base()}/{c['cloud']}/image/upload/{PHOTO_THUMB}/{public_id}.jpg"
+    return f"{_res_base()}/{c['cloud']}/video/upload/{POSTER}/{public_id}.jpg"
 
 
-def _destroy(public_id):
-    """Delete a video on Cloudinary (with the 8-second copy). Never fails."""
+def _destroy(public_id, kind="video"):
+    """Delete a video or photo on Cloudinary (with its copies). Never fails."""
     c = cloudinary()
     if not c:
         return
     params = {"public_id": public_id, "invalidate": "true", "timestamp": str(int(time.time()))}
     try:
-        requests.post(f"{_api_base()}/v1_1/{c['cloud']}/video/destroy",
+        requests.post(f"{_api_base()}/v1_1/{c['cloud']}/{'image' if kind == 'photo' else 'video'}/destroy",
                       data=dict(params, api_key=c["key"], signature=_sign(params, c["secret"])), timeout=10)
     except requests.RequestException as exc:
         print("pulses: could not delete a video on Cloudinary:", exc)
@@ -173,12 +200,12 @@ def _parse(iso):
 
 def _delete_posts(ids):
     for pid in ids:
-        clips = db.query("SELECT public_id FROM pulse_clips WHERE post_id = :p", p=pid)
+        clips = db.query("SELECT public_id, kind FROM pulse_clips WHERE post_id = :p", p=pid)
         db.execute("DELETE FROM pulse_clips WHERE post_id = :p", p=pid)
         db.execute("DELETE FROM pulse_reports WHERE post_id = :p", p=pid)
         db.execute("DELETE FROM pulse_posts WHERE id = :p", p=pid)
         for c in clips:
-            _destroy(c["public_id"])
+            _destroy(c["public_id"], c.get("kind") or "video")
 
 
 def sweep(force=False):
@@ -273,14 +300,15 @@ def api_map():
         params.update(la0=at[0] - dlat, la1=at[0] + dlat, ln0=at[1] - dlng, ln1=at[1] + dlng)
     rows = db.query("SELECT p.id, p.district_key, p.district, p.lat, p.lng, p.created_at, "
                     "(SELECT COUNT(*) FROM pulse_clips c WHERE c.post_id = p.id) AS clips, "
-                    "(SELECT c.public_id FROM pulse_clips c WHERE c.post_id = p.id ORDER BY c.position LIMIT 1) AS first "
+                    "(SELECT c.public_id FROM pulse_clips c WHERE c.post_id = p.id ORDER BY c.position LIMIT 1) AS first, "
+                    "(SELECT c.kind FROM pulse_clips c WHERE c.post_id = p.id ORDER BY c.position LIMIT 1) AS first_kind "
                     "FROM pulse_posts p " + where + " ORDER BY p.created_at DESC LIMIT 500", **params)
     groups = {}
     for r in rows:   # newest first, so each district's thumbnail is its newest clip
         g = groups.get(r["district_key"])
         if not g:
             g = groups[r["district_key"]] = {"id": r["district_key"], "lat": float(r["lat"]), "lng": float(r["lng"]),
-                                             "label": r["district"], "count": 0, "thumb": poster_url(r["first"]) if r["first"] else ""}
+                                             "label": r["district"], "count": 0, "thumb": poster_url(r["first"], r.get("first_kind") or "video") if r["first"] else ""}
         g["count"] += int(r["clips"] or 0)
     return _no_store(jsonify(pulses=list(groups.values()), enabled=True))
 
@@ -297,8 +325,11 @@ def api_open(pulse_id):
                     " ORDER BY p.created_at DESC LIMIT 50", k=pulse_id, now=_iso(_now()), hide=HIDE_AFTER_REPORTS, me=me)
     clips = []
     for p in rows:
-        for c in db.query("SELECT public_id, place_slug, place_name FROM pulse_clips WHERE post_id = :p ORDER BY position", p=p["id"]):
-            clips.append({"post": p["id"], "video": video_url(c["public_id"]), "poster": poster_url(c["public_id"]),
+        for c in db.query("SELECT public_id, kind, seconds, place_slug, place_name FROM pulse_clips WHERE post_id = :p ORDER BY position", p=p["id"]):
+            kind = c.get("kind") or "video"
+            clips.append({"post": p["id"], "kind": kind, "video": video_url(c["public_id"], kind, c.get("seconds")),
+                          "poster": poster_url(c["public_id"], kind),
+                          "seconds": PHOTO_SECONDS if kind == "photo" else min(CLIP_SECONDS, float(c.get("seconds") or CLIP_SECONDS)),
                           "place": {"slug": c["place_slug"], "name": c["place_name"]} if c["place_slug"] else None,
                           "by": (p["display_name"] or "A walker").split(" ")[0], "mine": p["reader_id"] == me,
                           "ago": _ago(p["created_at"]), "left": _left(p["expires_at"]), "district": p["district"]})
@@ -344,9 +375,11 @@ def api_sign():
     _tables()
     if _clips_today(reader["id"]) >= MAX_CLIPS_PER_DAY:
         return jsonify(error=f"You’ve posted {MAX_CLIPS_PER_DAY} clips today. Try again tomorrow."), 429
-    params = {"folder": _folder(reader["id"]), "timestamp": str(int(time.time())),
-              "eager": PLAY + "/mp4|" + POSTER + "/jpg", "eager_async": "true", "tags": "pulse"}
-    return jsonify(ok=True, url=f"{_api_base()}/v1_1/{c['cloud']}/video/upload", api_key=c["key"],
+    kind = "photo" if (request.get_json(silent=True) or {}).get("kind") == "photo" else "video"
+    params = {"folder": _folder(reader["id"]), "timestamp": str(int(time.time())), "tags": "pulse"}
+    if kind == "video":   # make the phone-sized copies straight away (whole, and cut at 8 s) and the thumbnail
+        params.update(eager=PLAY_WHOLE + "/mp4|" + PLAY + "/mp4|" + POSTER + "/jpg", eager_async="true")
+    return jsonify(ok=True, kind=kind, url=f"{_api_base()}/v1_1/{c['cloud']}/{'image' if kind == 'photo' else 'video'}/upload", api_key=c["key"],
                    params=dict(params, signature=_sign(params, c["secret"])), max_clips=MAX_CLIPS_PER_POST)
 
 
@@ -373,10 +406,15 @@ def api_post():
             continue   # only clips this reader uploaded with our signature
         slug = str(c.get("place_slug") or "")
         slug = slug if re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$", slug) else ""
-        clips.append({"public_id": pid, "slug": slug or None,
+        kind = "photo" if c.get("kind") == "photo" else "video"
+        try:
+            secs = round(max(0.0, min(600.0, float(c.get("seconds")))), 2) if kind == "video" and c.get("seconds") else None
+        except (TypeError, ValueError):
+            secs = None
+        clips.append({"public_id": pid, "slug": slug or None, "kind": kind, "seconds": secs,
                       "name": (" ".join(str(c.get("place_name") or "").split())[:80] or None) if slug else None})
     if not clips:
-        return jsonify(error="Add at least one video."), 400
+        return jsonify(error="Add at least one video or photo."), 400
     _tables()
     if _clips_today(reader["id"]) + len(clips) > MAX_CLIPS_PER_DAY:
         return jsonify(error=f"That’s more than {MAX_CLIPS_PER_DAY} clips today. Post fewer, or try tomorrow."), 429
@@ -389,8 +427,9 @@ def api_post():
                "VALUES (:id, :r, :k, :d, :l, :lat, :lng, 0, 0, :c, :e)", id=post_id, r=reader["id"], k=d["key"], d=d["name"],
                l=d["label"], lat=d["lat"], lng=d["lng"], c=_iso(now), e=_iso(now + timedelta(hours=LIFETIME_HOURS)))
     for i, c in enumerate(clips):
-        db.execute("INSERT INTO pulse_clips (id, post_id, public_id, position, place_slug, place_name) VALUES (:id, :p, :pid, :pos, :s, :n)",
-                   id=db.new_id(), p=post_id, pid=c["public_id"], pos=i, s=c["slug"], n=c["name"])
+        db.execute("INSERT INTO pulse_clips (id, post_id, public_id, position, place_slug, place_name, kind, seconds) "
+                   "VALUES (:id, :p, :pid, :pos, :s, :n, :k, :sec)",
+                   id=db.new_id(), p=post_id, pid=c["public_id"], pos=i, s=c["slug"], n=c["name"], k=c["kind"], sec=c["seconds"])
     return jsonify(ok=True, id=post_id, pulse=d["key"], district=d["name"], clips=len(clips))
 
 
@@ -456,8 +495,9 @@ def admin_list():
                      "FROM pulse_posts p JOIN readers r ON r.id = p.reader_id WHERE p.expires_at > :now ORDER BY p.created_at DESC",
                      now=_iso(_now()))
     for p in posts:
-        p["clips"] = [{"video": video_url(c["public_id"]), "poster": poster_url(c["public_id"]), "place": c["place_name"]}
-                      for c in db.query("SELECT public_id, place_name FROM pulse_clips WHERE post_id = :p ORDER BY position", p=p["id"])]
+        p["clips"] = [{"video": video_url(c["public_id"], c.get("kind") or "video", c.get("seconds")),
+                       "poster": poster_url(c["public_id"], c.get("kind") or "video"), "place": c["place_name"]}
+                      for c in db.query("SELECT public_id, kind, seconds, place_name FROM pulse_clips WHERE post_id = :p ORDER BY position", p=p["id"])]
         p["ago"], p["left"] = _ago(p["created_at"]), _left(p["expires_at"])
         p["hidden"] = int(p["reports"] or 0) >= HIDE_AFTER_REPORTS and not int(p["cleared"] or 0)
     return render_template("admin/pulses.html", posts=posts, enabled=enabled(), csrf=csrf_token())

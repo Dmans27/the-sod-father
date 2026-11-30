@@ -3,8 +3,8 @@
  *
  *  - The map (the directory's embed in #walkplan-map) shows a pulsing circle in each district with live
  *    clips: this page sends mansfield:pulses {pulses} and the map answers mansfield:pulse-open {id} on a tap.
- *  - The camera button (top left) opens the composer: record or pick several videos, tag a place on any of
- *    them, and post. Each file goes straight to Cloudinary with a signature from /api/pulses/sign; then
+ *  - The camera button (top left) opens the composer: tap the shutter for a photo, hold it to record a video
+ *    (up to 8 seconds: let go any time before), or pick videos and photos; tag a place on any of them, and post. Each file goes straight to Cloudinary with a signature from /api/pulses/sign; then
  *    /api/pulses saves the post in the district you're in (its centre, never your exact spot).
  *  - Tapping a pulse opens the player: that district's clips, newest first, like stories.
  */
@@ -17,7 +17,7 @@
   var READER = window.READER || { signedIn: false, csrf: '' };
   var origin = '';
   try { origin = new URL(root.getAttribute('data-directory') || '').origin; } catch (e) { return; }
-  var MAX_CLIPS = 10, MAX_MB = 100, CLIP_S = 8;
+  var MAX_CLIPS = 10, MAX_MB = 100, CLIP_S = 8, PHOTO_S = 5, HOLD_MS = 280;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -94,6 +94,13 @@
         function () { resolve(null); }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 });
     });
   }
+  function thumb(c, cls, at) {   // a still of a clip: the photo itself, or a frame near the start of the video
+    if (c.kind === 'photo') { var i = el('img', cls); i.alt = ''; i.src = c.url; return i; }
+    var v = el('video', cls);
+    v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+    v.src = c.url + '#t=' + at;
+    return v;
+  }
   function openComposer() {
     if (!READER.signedIn) { location.href = '/account/login?next=' + encodeURIComponent('/walk'); return; }
     if (!box) buildComposer();
@@ -148,12 +155,12 @@
     whereLine = el('p', 'pz__where');
     box.appendChild(whereLine);
     var adds = el('div', 'pz__adds');
-    recIn = el('input'); recIn.type = 'file'; recIn.accept = 'video/*'; recIn.setAttribute('capture', 'environment'); recIn.hidden = true;
-    pickIn = el('input'); pickIn.type = 'file'; pickIn.accept = 'video/*'; pickIn.multiple = true; pickIn.hidden = true;
-    var rec = el('button', 'pz__add', 'Record');
+    recIn = el('input'); recIn.type = 'file'; recIn.accept = 'video/*,image/*'; recIn.setAttribute('capture', 'environment'); recIn.hidden = true;
+    pickIn = el('input'); pickIn.type = 'file'; pickIn.accept = 'video/*,image/*'; pickIn.multiple = true; pickIn.hidden = true;
+    var rec = el('button', 'pz__add', 'Camera');
     rec.type = 'button';
     rec.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3z"/></svg>');
-    var pick = el('button', 'pz__add', 'Choose videos');
+    var pick = el('button', 'pz__add', 'Choose from library');
     pick.type = 'button';
     pick.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 13l3 3 5-6"/></svg>');
     rec.addEventListener('click', function () { if (camSupported()) showCamera(); else recIn.click(); });
@@ -163,7 +170,7 @@
     });
     adds.appendChild(rec); adds.appendChild(pick); adds.appendChild(recIn); adds.appendChild(pickIn);
     box.appendChild(adds);
-    note = el('p', 'pz__note', 'Each video plays for up to 8 seconds; longer ones start from the beginning and stop at 8 s. Up to 10 at once.');
+    note = el('p', 'pz__note', 'Videos play for up to 8 seconds (longer ones stop at 8 s); photos show for 5 seconds. Up to 10 at once.');
     box.appendChild(note);
     list = el('ul', 'pz__list');
     box.appendChild(list);
@@ -192,6 +199,7 @@
   function camSupported() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   }
+  var HINT = 'Tap for a photo · hold to record (up to 8 s)';
   function setCamWhere(text) { if (camWhereEl) camWhereEl.lastChild.textContent = text; }
   function buildCamera() {
     camEl = el('div', 'pc');
@@ -232,17 +240,17 @@
       camZoomEl.appendChild(b);
     });
     bottom.appendChild(camZoomEl);
-    camHint = el('p', 'pc__hint', 'Hold to record · up to 8 seconds');
+    camHint = el('p', 'pc__hint', HINT);
     bottom.appendChild(camHint);
     var controls = el('div', 'pc__controls');
     var roll = el('button', 'pc__round pc__roll');
     roll.type = 'button';
-    roll.setAttribute('aria-label', 'Choose videos from your camera roll');
+    roll.setAttribute('aria-label', 'Choose videos or photos from your library');
     roll.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9.5" r="1.6"/><path d="M21 16l-5.2-5.2L7 19.5"/></svg>';
     roll.addEventListener('click', function () { pickIn.click(); });
     camShutter = el('button', 'pc__shutter');
     camShutter.type = 'button';
-    camShutter.setAttribute('aria-label', 'Hold to record a video');
+    camShutter.setAttribute('aria-label', 'Tap for a photo, hold to record a video');
     camShutter.innerHTML = '<svg class="pc__ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/></svg><span class="pc__dot"></span>';
     camRing = camShutter.querySelector('circle');
     var flip = el('button', 'pc__round pc__flip');
@@ -259,9 +267,29 @@
     controls.appendChild(roll); controls.appendChild(camShutter); controls.appendChild(flip);
     bottom.appendChild(controls);
     camEl.appendChild(bottom);
-    // Hold to record; let go (or slide off) to stop.
-    camShutter.addEventListener('pointerdown', function (e) { e.preventDefault(); startRecording(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { camShutter.addEventListener(t, function () { stopRecording(false); }); });
+    // Tap for a photo. Hold to record a video: it stops when you let go (any time up to 8 seconds) or at 8 s by itself.
+    var holdTimer = null, pressed = false;
+    camShutter.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (recorder || clips.length >= MAX_CLIPS) return;
+      pressed = true;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(function () { holdTimer = null; if (pressed) startRecording(); }, HOLD_MS);
+    });
+    camShutter.addEventListener('pointerup', function () {
+      if (!pressed) return;
+      pressed = false;
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; takePhoto(); return; }   // a quick tap: a photo
+      stopRecording(false);
+    });
+    ['pointercancel', 'pointerleave'].forEach(function (t) {
+      camShutter.addEventListener(t, function () {
+        if (!pressed) return;
+        pressed = false;
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; return; }   // slid off before it started: nothing
+        stopRecording(false);
+      });
+    });
     camShutter.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     // Pinch anywhere on the picture to zoom (1× to 5×).
     var pts = {}, pinch0 = 0, zoom0 = 1;
@@ -360,16 +388,11 @@
   function paintTray() {
     if (!camTray) return;
     camTray.innerHTML = '';
-    clips.forEach(function (c) {
-      var v = el('video', 'pc__thumb');
-      v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
-      v.src = c.url + '#t=0.2';
-      camTray.appendChild(v);
-    });
+    clips.forEach(function (c) { camTray.appendChild(thumb(c, 'pc__thumb', 0.2)); });
     camNext.hidden = !clips.length;
     camNext.textContent = clips.length ? 'Next (' + clips.length + ')' : 'Next';
     camShutter.disabled = clips.length >= MAX_CLIPS;
-    camHint.textContent = clips.length >= MAX_CLIPS ? 'That’s 10 videos. Tap Next to post them.' : 'Hold to record · up to 8 seconds';
+    camHint.textContent = clips.length >= MAX_CLIPS ? 'That’s 10. Tap Next to post them.' : HINT;
   }
   function pickMime() {
     var types = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -397,6 +420,26 @@
     return out;
   }
   function stopDrawing() { cancelAnimationFrame(camDraw); camDraw = 0; }
+  // A photo of what's on screen: the same upright framing and zoom as a video, at up to 1080x1920.
+  function takePhoto() {
+    var vw = camVideo && camVideo.videoWidth, vh = camVideo && camVideo.videoHeight;
+    if (!vw || !vh || clips.length >= MAX_CLIPS) return;
+    var a = OUT_W / OUT_H, cw = vw / vh > a ? vh * a : vw, ch = vw / vh > a ? vh : vw / a;
+    cw /= camZoom; ch /= camZoom;
+    var w = Math.min(1080, Math.round(cw)), h = Math.round(w / a);
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(camVideo, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, w, h);
+    camEl.classList.remove('is-flash'); void camEl.offsetWidth; camEl.classList.add('is-flash');
+    if (navigator.vibrate) navigator.vibrate(10);
+    cv.toBlob(function (blob) {
+      if (!blob) { toast('Couldn’t take the photo. Try again.'); return; }
+      var file;
+      try { file = new File([blob], 'pulse-' + Date.now() + '.jpg', { type: 'image/jpeg' }); } catch (e) { file = blob; file.name = 'pulse.jpg'; }
+      addFiles([file]);
+      paintTray();
+    }, 'image/jpeg', 0.9);
+  }
   function startRecording() {
     if (recorder || !camStream || clips.length >= MAX_CLIPS) return;
     recMime = pickMime();
@@ -438,7 +481,7 @@
     if (camShutter) camShutter.classList.remove('is-rec');
     if (camRing) camRing.style.strokeDashoffset = '289';
     if (recDiscard) return;
-    if (secs < 0.6 || !recChunks.length) { paintTray(); camHint.textContent = 'Hold the button down to record'; return; }
+    if (secs < 0.5 || !recChunks.length) { paintTray(); camHint.textContent = 'Hold a little longer to record a video'; return; }
     var blob = new Blob(recChunks, { type: type.split(';')[0] });
     var ext = /mp4/.test(type) ? '.mp4' : '.webm';
     var file;
@@ -451,19 +494,21 @@
   function addFiles(files) {
     var tooBig = 0, tooMany = 0;
     Array.prototype.forEach.call(files || [], function (f) {
-      if (!/^video\//.test(f.type || 'video/')) return;
+      var isPhoto = /^image\//.test(f.type || '');
+      if (!isPhoto && !/^video\//.test(f.type || 'video/')) return;
       if (f.size > MAX_MB * 1024 * 1024) { tooBig++; return; }
       if (clips.length >= MAX_CLIPS) { tooMany++; return; }
-      var c = { file: f, url: URL.createObjectURL(f), duration: 0, place: null, progress: 0, finding: false };
+      var c = { file: f, url: URL.createObjectURL(f), kind: isPhoto ? 'photo' : 'video', duration: 0, place: null, progress: 0, finding: false };
       clips.push(c);
+      if (isPhoto) return;
       var probe = document.createElement('video');
       probe.preload = 'metadata';
       probe.muted = true;
       probe.onloadedmetadata = function () { c.duration = probe.duration || 0; paintClips(); };
       probe.src = c.url;
     });
-    if (tooBig) toast(tooBig + ' video' + (tooBig === 1 ? ' is' : 's are') + ' over ' + MAX_MB + ' MB. Pick a shorter clip.');
-    else if (tooMany) toast('Up to ' + MAX_CLIPS + ' videos at once.');
+    if (tooBig) toast(tooBig + (tooBig === 1 ? ' file is' : ' files are') + ' over ' + MAX_MB + ' MB. Pick a shorter clip.');
+    else if (tooMany) toast('Up to ' + MAX_CLIPS + ' at once.');
     paintClips();
     if (camEl && !camEl.hidden) paintTray();
   }
@@ -471,18 +516,17 @@
     if (!postBtn) return;
     var n = clips.length;
     postBtn.disabled = busy || !n || !here || !district;
-    postBtn.textContent = busy ? 'Posting…' : n ? 'Post ' + n + ' video' + (n === 1 ? '' : 's') + (district ? ' to ' + district : '') : 'Add a video to post';
+    var photos = clips.filter(function (c) { return c.kind === 'photo'; }).length, what = !photos ? 'video' : photos === n ? 'photo' : 'clip';
+    postBtn.textContent = busy ? 'Posting…' : n ? 'Post ' + n + ' ' + what + (n === 1 ? '' : 's') + (district ? ' to ' + district : '') : 'Add a video or photo to post';
   }
   function paintClips() {
     list.innerHTML = '';
     clips.forEach(function (c, i) {
       var li = el('li', 'pz__clip');
-      var v = el('video', 'pz__thumb');
-      v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
-      v.src = c.url + '#t=0.3';
-      li.appendChild(v);
+      li.appendChild(thumb(c, 'pz__thumb', 0.3));
       var body = el('div', 'pz__clip-body');
-      var len = c.duration ? (c.duration > CLIP_S + 0.5 ? 'First 8 s of ' + Math.round(c.duration) + ' s' : Math.max(1, Math.round(c.duration)) + ' s') : 'Video';
+      var len = c.kind === 'photo' ? 'Photo · shows for ' + PHOTO_S + ' s'
+        : c.duration ? (c.duration > CLIP_S + 0.5 ? 'First 8 s of ' + Math.round(c.duration) + ' s' : Math.max(1, Math.round(c.duration)) + ' s') : 'Video';
       body.appendChild(el('span', 'pz__len', len));
       if (c.place) {
         var chip = el('span', 'pz__tag');
@@ -514,13 +558,13 @@
       if (!busy) {
         var del = el('button', 'pz__rm', '×');
         del.type = 'button';
-        del.setAttribute('aria-label', 'Remove this video');
+        del.setAttribute('aria-label', c.kind === 'photo' ? 'Remove this photo' : 'Remove this video');
         del.addEventListener('click', function () { URL.revokeObjectURL(c.url); clips.splice(i, 1); paintClips(); });
         li.appendChild(del);
       }
       list.appendChild(li);
     });
-    if (!clips.length) list.appendChild(el('li', 'pz__empty', 'Record a moment or choose videos from your camera roll.'));
+    if (!clips.length) list.appendChild(el('li', 'pz__empty', 'Take a photo, record a moment, or choose from your library.'));
     paintPost();
   }
   // Search the directory (and Google, via the directory) for the place in a clip.
@@ -598,13 +642,23 @@
     if (busy || !clips.length || !here) return;
     busy = true;
     paintClips();
-    api('POST', '/api/pulses/sign').then(function (res) {
-      if (!res.ok || !res.d.ok) { throw new Error((res.d && res.d.error) || (res.d && res.d.verify ? '' : 'Couldn’t start the upload.')); }
-      var sign = res.d, done = [];
-      // One after another: kinder to a phone connection than all at once.
-      return clips.reduce(function (p, c) {
-        return p.then(function () { return upload(sign, c).then(function (pid) { done.push({ public_id: pid, place_slug: c.place ? c.place.slug : '', place_name: c.place ? c.place.name : '' }); }); });
-      }, Promise.resolve()).then(function () { return api('POST', '/api/pulses', { lat: here.lat, lng: here.lng, clips: done }); });
+    var signs = {};   // one signature for videos, one for photos (they upload to different places)
+    function signFor(kind) {
+      if (!signs[kind]) signs[kind] = api('POST', '/api/pulses/sign', { kind: kind }).then(function (res) {
+        if (!res.ok || !res.d.ok) throw new Error((res.d && res.d.error) || (res.d && res.d.verify ? '' : 'Couldn’t start the upload.'));
+        return res.d;
+      });
+      return signs[kind];
+    }
+    var done = [];
+    // One after another: kinder to a phone connection than all at once.
+    clips.reduce(function (p, c) {
+      return p.then(function () { return signFor(c.kind || 'video'); }).then(function (sign) { return upload(sign, c); }).then(function (pid) {
+        done.push({ public_id: pid, kind: c.kind || 'video', seconds: c.kind === 'photo' ? null : (c.duration || null),
+                    place_slug: c.place ? c.place.slug : '', place_name: c.place ? c.place.name : '' });
+      });
+    }, Promise.resolve()).then(function () {
+      return api('POST', '/api/pulses', { lat: here.lat, lng: here.lng, clips: done });
     }).then(function (res) {
       busy = false;
       if (!res.ok || !res.d.ok) { paintClips(); if (!(res.d && res.d.verify)) toast((res.d && res.d.error) || 'Couldn’t post. Try again.'); return; }
@@ -622,7 +676,20 @@
   if (cam) cam.addEventListener('click', openComposer);
 
   // ── The player ───────────────────────────────────────────────────────
-  var player = null, items = [], at = 0, muted = true, video, bars, who, when, placeBtn, soundBtn, menu, districtLine;
+  var player = null, items = [], at = 0, muted = true, video, photo, bars, who, when, placeBtn, soundBtn, menu, districtLine;
+  var photoRaf = 0, photoStart = 0;
+  function stopPhoto() { cancelAnimationFrame(photoRaf); photoRaf = 0; }
+  function playPhoto() {   // a photo stays up for PHOTO_S seconds, with its bar filling like a video's
+    stopPhoto();
+    photoStart = performance.now();
+    (function tick(now) {
+      var f = Math.min(1, ((now || performance.now()) - photoStart) / (PHOTO_S * 1000));
+      var fill = bars.children[at] && bars.children[at].firstChild;
+      if (fill) fill.style.width = (f * 100) + '%';
+      if (f >= 1) { photoRaf = 0; step(1); return; }
+      photoRaf = requestAnimationFrame(tick);
+    })();
+  }
   function buildPlayer() {
     player = el('section', 'pp');
     player.setAttribute('aria-label', 'Videos');
@@ -657,8 +724,12 @@
       if (fill && video.duration) fill.style.width = Math.min(100, video.currentTime / Math.min(video.duration, CLIP_S) * 100) + '%';
       if (video.currentTime >= CLIP_S) step(1);   // the 8-second copy may still be on its way: never more than 8 s
     });
-    video.addEventListener('error', function () { setTimeout(function () { step(1); }, 600); });
+    video.addEventListener('error', function () { if (!video.hidden) setTimeout(function () { step(1); }, 600); });
     player.appendChild(video);
+    photo = el('img', 'pp__video pp__photo');
+    photo.alt = '';
+    photo.hidden = true;
+    player.appendChild(photo);
     var prev = el('button', 'pp__zone pp__zone--prev'), next = el('button', 'pp__zone pp__zone--next');
     prev.type = next.type = 'button';
     prev.setAttribute('aria-label', 'Previous video'); next.setAttribute('aria-label', 'Next video');
@@ -711,6 +782,7 @@
   }
   function closePlayer() {
     if (!player) return;
+    stopPhoto();
     video.pause();
     video.removeAttribute('src');
     video.load();
@@ -735,6 +807,22 @@
       placeBtn.appendChild(el('span', '', 'Walk there →'));
       placeBtn.href = '/walk?' + new URLSearchParams({ go: c.place.slug, t: c.place.name }).toString();
     } else placeBtn.hidden = true;
+    stopPhoto();
+    if (c.kind === 'photo') {
+      video.pause();
+      video.removeAttribute('src');
+      video.hidden = true;
+      soundBtn.hidden = true;
+      photo.hidden = false;
+      photo.src = c.video;
+      if (photo.complete && photo.naturalWidth) playPhoto();
+      else { photo.onload = function () { if (items[at] === c) playPhoto(); }; photo.onerror = function () { if (items[at] === c) setTimeout(function () { step(1); }, 600); }; }
+      return;
+    }
+    photo.hidden = true;
+    photo.removeAttribute('src');
+    video.hidden = false;
+    soundBtn.hidden = false;
     video.poster = c.poster || '';
     video.src = c.video;
     video.muted = muted;
@@ -761,7 +849,7 @@
     if (!READER.signedIn) {
       item('Sign in to report', '', function () { location.href = '/account/login?next=/walk'; });
     } else if (c.mine) {
-      item('Delete my video post', 'is-danger', function () {
+      item('Delete my post', 'is-danger', function () {
         if (!window.confirm('Delete this post now? It’s gone for everyone.')) return;
         api('DELETE', '/api/pulses/post/' + encodeURIComponent(c.post)).then(function () { closePlayer(); load(); toast('Deleted.'); });
       });
@@ -770,7 +858,7 @@
         api('POST', '/api/pulses/post/' + encodeURIComponent(c.post) + '/report').then(function () { menu.hidden = true; toast('Thanks. We’ll take a look.'); });
       });
       item('Block ' + c.by, 'is-danger', function () {
-        if (!window.confirm('Block ' + c.by + '? You won’t see their videos, walks or comments.')) return;
+        if (!window.confirm('Block ' + c.by + '? You won’t see their posts, walks or comments.')) return;
         api('POST', '/api/pulses/post/' + encodeURIComponent(c.post) + '/block').then(function () { closePlayer(); load(); toast(c.by + ' is blocked.'); });
       });
     }

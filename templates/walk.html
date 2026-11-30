@@ -594,6 +594,11 @@
   .pc__shutter.is-rec::before { border-color: rgba(255, 255, 255, 0.3); }
   .pc__dot { position: absolute; inset: 10px; border-radius: 50%; background: #f2ead9; box-shadow: 0 0 18px rgba(242, 234, 217, 0.5); transition: transform 0.15s ease; }
   .pc__shutter.is-rec .pc__dot { transform: scale(0.82); background: #e2d6bd; }
+  .pc::after { content: ""; position: absolute; inset: 0; z-index: 9; background: #fff; opacity: 0; pointer-events: none; }
+  .pc.is-flash::after { animation: pc-flash 0.35s ease-out; }   /* a photo was taken */
+  @keyframes pc-flash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+  .pp__photo { object-fit: cover; }
+  .pp__sound[hidden], .pp__video[hidden] { display: none; }   /* photos have no sound */
 
   /* ══ Light surfaces (Nov 2026): panels, cards and the map's pills are light paper with soft-black text;
      the map stays dark. Overrides the dark colours above (same shapes and sizes). ══
@@ -1179,5 +1184,5 @@
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
 <script src="/static/js/walk-planner.js?v=61" defer></script>
-<script src="/static/js/pulses.js?v=7" defer></script>
+<script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}
