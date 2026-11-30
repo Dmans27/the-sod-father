@@ -446,7 +446,7 @@
       var pic = suggEl('span', 'wsug__art'); pic.style.background = art[1]; pic.style.color = art[0];
       pic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + art[2] + '</svg><span class="wsug__route"><i>1</i><b></b><i>2</i><b></b><i>3</i></span>';
       var body = suggEl('span', 'wsug__body');
-      body.appendChild(suggEl('span', 'wsug__kick', 'Walk near you · ' + (i + 1) + ' of ' + ideas.length));
+      body.appendChild(suggEl('span', 'wsug__kick', 'Walk near you' + (ideas.length > 1 ? ' · ' + (i + 1) + ' of ' + ideas.length : '')));
       body.appendChild(suggEl('span', 'wsug__title', idea.title));
       body.appendChild(suggEl('span', 'wsug__meta', idea.meta));
       body.appendChild(suggEl('span', 'wsug__line', idea.line));
