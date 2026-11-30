@@ -530,11 +530,16 @@
     post({ type: 'mansfield:pins', pins: [] });
     paintArea();
     loadMap(exploreUrl(), 'explore');
+    if (HOTEL) setTabsOn(true);
     say(hadWalk ? 'Walk cleared. Ask for a new walk below.' : 'Area cleared. Draw a new one, or just ask below.', false);
   }
   clearBtn.addEventListener('click', clearWalk);
   intro.querySelector('.walkplan__intro-close').addEventListener('click', function () { intro.hidden = true; });
-  intro.querySelector('.walkplan__got-it').addEventListener('click', function () { intro.hidden = true; input.focus(); });
+  intro.querySelector('.walkplan__got-it').addEventListener('click', function () {
+    intro.hidden = true;
+    if (HOTEL) setDrawer(true);   // a hotel guide: straight to the hotel's favourites and walks
+    else input.focus();
+  });
   // First visit (remembered on this device), and always straight after sign-up (?hello=1):
   // a short tour of hint bubbles (Next / Skip), one per feature. Hotel guides keep their welcome card.
   function welcome() {
@@ -1716,7 +1721,7 @@
         view = { center: [Number(c[0]), Number(c[1])], radius: Math.round(r), zoom: isFinite(z) ? z : START.zoom };
       }
       if (e.data.byUser && !plan) intro.hidden = true;   // they're looking around: get the welcome out of the way
-      if (e.data.byUser) { setTabsOn(false); setTools(false); movedByHand = true; }   // moved the map and let go: tuck News and Saved away again
+      if (e.data.byUser) { if (!HOTEL) setTabsOn(false); setTools(false); movedByHand = true; }   // a hotel's Guide tab stays put   // moved the map and let go: tuck News and Saved away again
       return;
     }
     if (t === 'mansfield:area' || t === 'mansfield:circle') {
@@ -2292,6 +2297,7 @@
   })();
   // Opened with a walk in the link (a saved route)? If not, start on the explore map.
   if (!showLinked()) { loadMap(exploreUrl(), 'explore'); if (!groupLink) welcome(); }
+  if (HOTEL) setTabsOn(true);   // guests see the Guide tab straight away (no tap on the map first)
   // /walk?ask=... ("Plan a walk in Chicago" on the stories feed): plan it straight away.
   (function () {
     var asked = (new URLSearchParams(location.search || '').get('ask') || '').trim().slice(0, 200);

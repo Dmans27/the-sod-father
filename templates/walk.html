@@ -908,7 +908,7 @@
     {% if hotel.welcome %}<p class="walkplan__hotel-welcome">{{ hotel.welcome }}</p>{% endif %}
     <ol class="walkplan__steps">
       <li><b>Ask</b> below, typed or spoken, in any language: “breakfast near the hotel”, “a walk to the old town”.</li>
-      <li>Tap the map once and open <b>Guide</b> on the left for our favourite places and walks from our door.</li>
+      <li>Open <b>Guide</b> on the left any time for our favourite places and walks from our door.</li>
       <li>Tap a place to <b>walk there</b>: the map shows you the way. No app or account needed.</li>
     </ol>
     {% else %}
@@ -920,7 +920,7 @@
       <li>Tap your account button (top right) for <b>Stories</b>, saved walks and settings.</li>
     </ol>
     {% endif %}
-    <button type="button" class="walkplan__got-it">Got it</button>
+    <button type="button" class="walkplan__got-it">{{ 'See our favourites' if hotel else 'Got it' }}</button>
     <p class="walkplan__fine">Your location shows where you are on the map and powers "Near me" searches. It's never stored.</p>
   </section>
 
@@ -1171,6 +1171,6 @@
 {% include "_footprints_ui.html" %}
 {% if guest %}<script>window.GUEST = {{ {"left": guest.left, "allowed": guest_allowed} | tojson }};</script>{% endif %}
 {% if hotel %}<script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=58" defer></script>
+<script src="/static/js/walk-planner.js?v=59" defer></script>
 <script src="/static/js/pulses.js?v=7" defer></script>
 {% endblock %}
