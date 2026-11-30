@@ -43,7 +43,8 @@
   {% endfor %}
 {% endif %}
 {% if behind.block %}
-  {% set story_src = behind.block.embed_url ~ ('&' if '?' in behind.block.embed_url else '?') ~ 'mode=story' %}
+  {% set story_base = story_map_src(behind.block.embed_url) %}
+  {% set story_src = story_base ~ ('&' if '?' in story_base else '?') ~ 'mode=story' %}
   <div class="mapstory" id="mapstory" aria-hidden="true"{% if article.map_route %} data-route="1"{% endif %}>
     <iframe class="mapstory__frame" data-src="{{ story_src }}" title="{{ behind.block.caption or 'Map of the places in this story' }}"
             referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; geolocation" tabindex="-1"
@@ -207,7 +208,7 @@
               {% set mlinks = map_links(block) %}
               <figure class="article__map article__map--{{ block.height if block.height in ('short', 'medium', 'tall') else 'medium' }}{% if block is sameas behind.block %} article__map--behind{% endif %}">
                 <div class="article__map-frame">
-                  <iframe src="{{ block.embed_url }}" title="{{ block.caption or 'Interactive map' }}" loading="lazy"
+                  <iframe src="{{ story_map_src(block.embed_url) }}" title="{{ block.caption or 'Interactive map' }}" loading="lazy"
                           referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen"
                           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
                   {# Share button, sitting on the map under its zoom and full-screen buttons. Readers with an

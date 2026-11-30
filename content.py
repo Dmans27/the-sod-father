@@ -145,6 +145,25 @@ def is_map_embed_url(url):
 MAP_STYLE_NAMES = ("light", "dark", "streets")
 
 
+def story_map_src(url):
+    """A directory map address as a LocalLane story shows it: with look=locallane,
+    so the map has the app's Matcha Paper look (light paper map, forest and bamboo,
+    light place cards). Added when the story is shown, so old stories get it too.
+    Only /embed/ maps; a map the writer set to dark stays dark (the directory
+    ignores the look for style=dark)."""
+    try:
+        parsed = urlparse(url or "")
+    except ValueError:
+        return url
+    if not parsed.path.startswith("/embed/"):
+        return url
+    query = parse_qsl(parsed.query, keep_blank_values=True)
+    if any(key == "look" for key, _ in query):
+        return url
+    query.append(("look", "locallane"))
+    return urlunparse(parsed._replace(query=urlencode(query)))
+
+
 def map_links(block):
     """The two addresses a story's map hands out, both showing the map in the
     same style (light / dark / streets) the story shows it in:
@@ -173,7 +192,7 @@ def map_links(block):
     except ValueError:
         pass
     # Share the styled map itself (the same page the story shows), falling back to the open link.
-    return {"open": open_url, "share": embed or open_url}
+    return {"open": story_map_src(open_url), "share": story_map_src(embed or open_url)}
 
 
 def place_embed_url(block, site_origin):

@@ -2699,6 +2699,21 @@ html.mlist-open, html.mlist-open body { overflow: hidden; }
 .mlist__actions a { padding: 9px 16px; border-radius: 999px; background: #eef1ef; color: #1c1f1d; font-weight: 700; font-size: 13.5px; text-decoration: none; }
 .mlist__actions a.is-primary { background: #1d6fa5; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .mlist__panel, .mlist__detail, .mlist__scrim { transition: none; } }
+/* Matcha House on story maps: the phone list of a story's map in the app's light paper look (dark mode keeps the dark sheet). */
+html:not(.is-dark) body:not(.is-dark) .mlist__panel { background: rgba(246, 243, 236, 0.97); color: #1f2522; box-shadow: 0 -10px 30px rgba(31, 37, 34, 0.2); }
+html:not(.is-dark) body:not(.is-dark) .mlist__title { color: #1f2522; font-family: var(--font-serif, Georgia, serif); font-weight: 700; }
+html:not(.is-dark) body:not(.is-dark) .mlist__close { background: rgba(47, 94, 58, 0.1); color: #2f5e3a; }
+html:not(.is-dark) body:not(.is-dark) .mlist__status { color: #5e6a63; }
+html:not(.is-dark) body:not(.is-dark) .mlist__card { background: #fbfaf6; color: #1f2522; border-color: rgba(31, 37, 34, 0.09); }
+html:not(.is-dark) body:not(.is-dark) .mlist__card:active { background: #fff; }
+html:not(.is-dark) body:not(.is-dark) .mlist__img, html:not(.is-dark) body:not(.is-dark) .mlist__ph { background-color: #ece6da; }
+html:not(.is-dark) body:not(.is-dark) .mlist__name { font-family: var(--font-serif, Georgia, serif); font-weight: 700; }
+html:not(.is-dark) body:not(.is-dark) .mlist__addr, html:not(.is-dark) body:not(.is-dark) .mlist__meta { color: #5e6a63; }
+html:not(.is-dark) body:not(.is-dark) .mlist__rating { color: #8a6a3c; }
+html:not(.is-dark) body:not(.is-dark) .mlist__step { color: #8a6a3c; filter: none; }
+html:not(.is-dark) body:not(.is-dark) .mlist__detail { background: #f6f3ec; }
+html:not(.is-dark) body:not(.is-dark) .mlist__back { background: rgba(47, 94, 58, 0.1); color: #2f5e3a; }
+.mlist__actions a.is-primary { background: #2f5e3a; color: #f6f3ec; }
 
 /* ── Travel map story (phones): the story's map sits behind the story ──
    static/js/map-story.js moves .mapstory to the end of <body>; templates/article.html

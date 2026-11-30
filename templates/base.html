@@ -37,7 +37,7 @@
     // reader never sees a white flash on load (the menu toggle sets this).
     try { if (localStorage.getItem('sf-theme') === 'dark') document.documentElement.classList.add('is-dark'); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/static/css/style.css?v=28">
+  <link rel="stylesheet" href="/static/css/style.css?v=29">
   <script src="/static/js/native-geo.js?v=1"></script>{# the app: location from iOS itself (no defer: before the map scripts run) #}
   <link rel="alternate" type="application/rss+xml" title="LocalLane" href="/feed.xml">
   {# Link previews + search results. Pages override the `seo` block (stories do);
@@ -373,6 +373,13 @@
           var mapSize = ['short', 'medium', 'tall'].indexOf(block.height) >= 0 ? block.height : 'medium';
           // Same as content.map_links: the full-map link and the shared link show the map in the story's style.
           var mapOpen = block.open_url || block.embed_url, mapShare = block.embed_url;
+          // Same as content.story_map_src: LocalLane's Matcha Paper look on the map (and on the links it hands out).
+          var llLook = function (u) {
+            try { var x = new URL(u); if (x.pathname.indexOf('/embed/') === 0 && !x.searchParams.has('look')) { x.searchParams.append('look', 'locallane'); return x.href; } } catch (e) {}
+            return u;
+          };
+          var mapSrc = llLook(block.embed_url);
+          mapShare = llLook(mapShare);
           try {
             var openUrl = new URL(mapOpen);
             if (openUrl.pathname.indexOf('/embed/') === 0 && !openUrl.searchParams.has('style')) {
@@ -380,7 +387,8 @@
               if (['light', 'dark', 'streets'].indexOf(mapStyle) >= 0) { openUrl.searchParams.append('style', mapStyle); mapOpen = openUrl.href; }
             }
           } catch (e) {}
-          return '<figure class="article__map article__map--' + mapSize + '"><div class="article__map-frame"><iframe src="' + esc(block.embed_url) +
+          mapOpen = llLook(mapOpen);
+          return '<figure class="article__map article__map--' + mapSize + '"><div class="article__map-frame"><iframe src="' + esc(mapSrc) +
             '" title="' + esc(block.caption || 'Interactive map') + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen" ' +
             'sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>' +
             '<button type="button" class="map-share" data-map-share="' + esc(mapShare) + '" data-title="' + esc(block.caption || '') +
