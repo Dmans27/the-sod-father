@@ -71,12 +71,26 @@
     </div>
     <label class="admin-field"><span>Welcome line <em>shown under the hotel's name when a guest opens the guide</em></span>
       <textarea name="welcome" rows="2" maxlength="400">{{ edit.welcome if edit else '' }}</textarea></label>
-    <label class="admin-field"><span>Favourite places <em>one directory listing per line; add a note after a | if you like, e.g. <code>chasen-brew | Best matcha nearby</code></em></span>
-      <textarea name="picks" rows="6">{{ edit.picks_text if edit else '' }}</textarea></label>
-    <label class="admin-field"><span>Walks from the door <em>one per line: <code>Title: listing, listing, listing</code> (2 to 6 stops, in walking order)</em></span>
-      <textarea name="walks" rows="4">{{ edit.walks_text if edit else '' }}</textarea></label>
-    {# Pick from the directory: search or browse places near the hotel and add them with a tap
-       (fills the two boxes above, so the preview updates too). /admin/hotels/places #}
+    {# The guide's places: favourites and walks from the door, built by tapping places in the directory list
+       below (no typing slugs). The two hidden boxes carry them to the server in the same format as before. #}
+    <textarea name="picks" hidden>{{ edit.picks_text if edit else '' }}</textarea>
+    <textarea name="walks" hidden>{{ edit.walks_text if edit else '' }}</textarea>
+    <script type="application/json" id="hb-data">{{ {'picks': edit.picks if edit else [], 'walks': edit.walks if edit else []} | tojson }}</script>
+
+    <section class="he">
+      <div class="he__head"><h3>Favourite places <span class="he__count" id="he-pick-count"></span></h3></div>
+      <ol class="he__picks" id="he-picks"></ol>
+      <p class="he__empty" id="he-picks-empty">Tap <b>+ Favourite</b> on places in the directory below.</p>
+    </section>
+
+    <section class="he">
+      <div class="he__head"><h3>Walks from the door <span class="he__count" id="he-walk-count"></span></h3>
+        <button type="button" class="admin-btn" id="he-new-walk">+ New walk</button></div>
+      <div id="he-walks"></div>
+      <p class="he__empty" id="he-walks-empty">No walks yet. Tap <b>+ New walk</b>, then add its stops from the directory below.</p>
+    </section>
+
+    {# Pick from the directory: places near the hotel. + Favourite / + Stop add them to the lists above. /admin/hotels/places #}
     <div class="hp" id="hp">
       <div class="hp__head"><strong>Pick from the directory</strong><span class="admin-hint">places near the hotel, nearest first</span></div>
       <div class="hp__bar">
@@ -95,11 +109,7 @@
         <button type="button" data-g="sights" aria-pressed="false">Sights</button>
         <button type="button" data-g="shops" aria-pressed="false">Shops</button>
       </div>
-      <div class="hp__to">
-        <label for="hp-walk">Add stops to</label>
-        <select id="hp-walk"></select>
-        <input type="text" id="hp-new" placeholder="New walk's title, e.g. Breakfast spots" maxlength="80" hidden>
-      </div>
+      <p class="hp__to" id="hp-to"></p>
       <ul class="hp__list" id="hp-list" aria-live="polite"></ul>
       <p class="hp__msg" id="hp-msg"></p>
     </div>
@@ -133,20 +143,49 @@
   .hb__status b { color: #a4303f; }
   @media (max-width: 980px) { .hb { grid-template-columns: 1fr; } .hb__side { position: static; max-width: 380px; } }
 
+  .he { margin: 4px 0 18px; }
+  .he__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .he__head h3 { margin: 0; font-size: 16px; }
+  .he__count { margin-left: 6px; font-size: 12.5px; font-weight: 700; opacity: 0.6; }
+  .he__empty { margin: 0; padding: 14px; border: 1.5px dashed rgba(127, 127, 127, 0.35); border-radius: 12px; font-size: 13.5px; opacity: 0.8; }
+  .he__empty[hidden] { display: none; }
+  .he__picks, .he__stops { list-style: none; margin: 0; padding: 0; }
+  .he__row, .he__stop { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid rgba(127, 127, 127, 0.25); border-radius: 12px; margin-bottom: 6px; }
+  .he__main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .he__name { font-weight: 800; font-size: 14.5px; }
+  .he__kind { font-size: 12.5px; opacity: 0.65; }
+  .he__note { flex: 1 1 100%; margin-top: 6px; padding: 7px 10px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 9px; background: transparent;
+    color: inherit; font: inherit; font-size: 13.5px; }
+  .he__tools { display: flex; gap: 4px; flex: none; }
+  .he__icon { width: 30px; height: 30px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 50%; background: transparent; color: inherit;
+    font: 800 14px/1 inherit; cursor: pointer; }
+  .he__icon:disabled { opacity: 0.3; cursor: default; }
+  .he__icon:not(:disabled):hover { border-color: #2f5e3a; }
+  .he__walk { padding: 12px; border: 1.5px solid rgba(127, 127, 127, 0.3); border-radius: 14px; margin-bottom: 10px; cursor: pointer; }
+  .he__walk.is-active { border-color: #5e9a4c; box-shadow: 0 0 0 3px rgba(94, 154, 76, 0.18); cursor: default; }
+  .he__walk-top { display: flex; align-items: center; gap: 8px; }
+  .he__title { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 9px; background: transparent;
+    color: inherit; font: 800 15px inherit; }
+  .he__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+  .he__tag { padding: 3px 10px; border-radius: 999px; background: rgba(94, 154, 76, 0.16); color: #5e9a4c; font-size: 12px; font-weight: 800; }
+  .he__tag--first { background: rgba(198, 146, 85, 0.18); color: #b07d3f; }
+  .he__link { padding: 0; border: 0; background: none; color: #5e9a4c; font: 800 12.5px inherit; cursor: pointer; text-decoration: underline; }
+  .he__stop { padding: 7px 10px; }
+  .he__num { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #c69255; color: #fff;
+    font-size: 12px; font-weight: 800; }
+  .he__warn { margin: 4px 2px 0; font-size: 13px; color: #b07d3f; font-weight: 700; }
+  .hp__to { margin: 0 0 10px; font-size: 13.5px; font-weight: 800; color: #5e9a4c; }
   .hp { margin: 6px 0 18px; padding: 14px; border: 1px solid rgba(127, 127, 127, 0.28); border-radius: 14px; }
   .hp__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
   .hp__head .admin-hint { margin: 0; }
   .hp__bar { display: flex; gap: 8px; }
   .hp__bar input { flex: 1; min-width: 0; }
-  .hp__bar input, .hp__bar select, .hp__to select, .hp__to input { padding: 9px 11px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 10px;
+  .hp__bar input, .hp__bar select { padding: 9px 11px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 10px;
     background: transparent; color: inherit; font: inherit; font-size: 14px; }
   .hp__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
   .hp__chips button { padding: 6px 12px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 999px; background: transparent; color: inherit;
     font: 700 13px inherit; cursor: pointer; }
   .hp__chips button[aria-pressed="true"] { background: #2f5e3a; border-color: #2f5e3a; color: #fff; }
-  .hp__to { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13.5px; font-weight: 700; }
-  .hp__to select { max-width: 100%; }
-  .hp__to input { flex: 1; min-width: 180px; }
   .hp__list { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; border-top: 1px solid rgba(127, 127, 127, 0.2); }
   .hp__item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
   .hp__info { flex: 1; min-width: 0; }
@@ -195,127 +234,208 @@
     if (ready()) refresh();   // editing: show it straight away
   })();
 
-  // ---- Pick from the directory ----
+  // ---- The guide's places: favourites, walks from the door, and the directory to pick them from ----
   (function () {
-    var form = document.getElementById('hb-form'), box = document.getElementById('hp');
-    if (!form || !box) return;
-    var f = form.elements, picksBox = f.picks, walksBox = f.walks;
-    var qIn = document.getElementById('hp-q'), minsIn = document.getElementById('hp-mins'), groups = document.getElementById('hp-groups');
-    var walkSel = document.getElementById('hp-walk'), newIn = document.getElementById('hp-new');
-    var list = document.getElementById('hp-list'), msg = document.getElementById('hp-msg');
-    var group = '', places = [], timer = null, seq = 0;
+    var form = document.getElementById('hb-form'), dataEl = document.getElementById('hb-data');
+    if (!form || !dataEl) return;
+    var f = form.elements, MAX_PICKS = 12, MAX_WALKS = 6, MAX_STOPS = 6;
+    var info = {};   // slug -> {name, category, mins}: names to show instead of slugs
+    var data = {}; try { data = JSON.parse(dataEl.textContent); } catch (e) {}
+    function know(p) { if (p && p.slug) info[p.slug] = Object.assign({}, info[p.slug] || {}, p); }
+    var picks = (data.picks || []).map(function (p) { know(p); return { slug: p.slug, note: p.note || '' }; });
+    var walks = (data.walks || []).map(function (w) {
+      return { title: w.title || '', slugs: (w.stops || []).map(function (s) { know(s); return s.slug; }) };
+    });
+    var active = walks.length ? 0 : -1;   // the walk "+ Stop" adds to
 
-    // The two boxes, read and written as lines (the format the form already uses)
-    function pickSlugs() { return picksBox.value.split('\n').map(function (l) { return l.split('|')[0].trim(); }).filter(Boolean); }
-    function walkLines() {
-      return walksBox.value.split('\n').filter(function (l) { return l.indexOf(':') > 0; }).map(function (l) {
-        var i = l.indexOf(':');
-        return { title: l.slice(0, i).trim(), slugs: l.slice(i + 1).split(',').map(function (s) { return s.trim(); }).filter(Boolean) };
-      });
+    function label(slug) { return (info[slug] && info[slug].name) || slug; }
+    function kind(slug) {
+      var c = ((info[slug] && info[slug].category) || '').replace(/_/g, ' ');
+      return c ? c.charAt(0).toUpperCase() + c.slice(1) : '';
     }
-    function writeWalks(ws) { walksBox.value = ws.map(function (w) { return w.title + ': ' + w.slugs.join(', '); }).join('\n'); changed(walksBox); }
-    function changed(el) { el.dispatchEvent(new Event('input', { bubbles: true })); }   // the preview listens for this
-
-    function fillWalkSelect() {
-      var was = walkSel.value, ws = walkLines();
-      walkSel.innerHTML = '';
-      ws.forEach(function (w, i) {
-        var o = document.createElement('option'); o.value = String(i);
-        o.textContent = w.title + ' (' + w.slugs.length + ' stop' + (w.slugs.length === 1 ? '' : 's') + ')';
-        walkSel.appendChild(o);
-      });
-      var n = document.createElement('option'); n.value = 'new'; n.textContent = '+ A new walk…'; walkSel.appendChild(n);
-      walkSel.value = Array.prototype.some.call(walkSel.options, function (o) { return o.value === was; }) ? was : (ws.length ? '0' : 'new');
-      newIn.hidden = walkSel.value !== 'new';
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function iconBtn(text, title, fn, disabled) {
+      var b = el('button', 'he__icon', text); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
+      b.disabled = !!disabled; b.addEventListener('click', fn); return b;
     }
-    walkSel.addEventListener('change', function () { newIn.hidden = walkSel.value !== 'new'; if (!newIn.hidden) newIn.focus(); paint(); });
+    function move(list, i, d) { var j = i + d; if (j < 0 || j >= list.length) return; var x = list[i]; list[i] = list[j]; list[j] = x; }
 
-    function inWalk(slug) {
-      var ws = walkLines(), i = walkSel.value === 'new' ? -1 : Number(walkSel.value);
-      return i >= 0 && ws[i] && ws[i].slugs.indexOf(slug) >= 0;
+    // Write the hidden boxes (the form's real fields) and tell the preview
+    function sync() {
+      f.picks.value = picks.map(function (p) { return p.slug + (p.note ? ' | ' + p.note.replace(/\n/g, ' ') : ''); }).join('\n');
+      f.walks.value = walks.map(function (w) { return (w.title.replace(/[:\n]/g, ' ').trim() || 'A walk from the door') + ': ' + w.slugs.join(', '); }).join('\n');
+      f.picks.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function changed() { sync(); paint(); }
+
+    // ---- Favourites ----
+    var pickList = document.getElementById('he-picks');
+    function paintPicks() {
+      pickList.innerHTML = '';
+      picks.forEach(function (p, i) {
+        var li = el('li', 'he__row');
+        var main = el('div', 'he__main');
+        main.appendChild(el('span', 'he__name', label(p.slug)));
+        if (kind(p.slug)) main.appendChild(el('span', 'he__kind', kind(p.slug)));
+        var note = el('input', 'he__note'); note.type = 'text'; note.maxLength = 140; note.value = p.note;
+        note.placeholder = 'Add a note for guests (optional), e.g. Best matcha nearby';
+        note.addEventListener('input', function () { p.note = note.value; sync(); });
+        note.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+        main.appendChild(note);
+        li.appendChild(main);
+        var tools = el('div', 'he__tools');
+        tools.appendChild(iconBtn('↑', 'Move up', function () { move(picks, i, -1); changed(); }, i === 0));
+        tools.appendChild(iconBtn('↓', 'Move down', function () { move(picks, i, 1); changed(); }, i === picks.length - 1));
+        tools.appendChild(iconBtn('×', 'Remove', function () { picks.splice(i, 1); changed(); }));
+        li.appendChild(tools);
+        pickList.appendChild(li);
+      });
+      document.getElementById('he-picks-empty').hidden = picks.length > 0;
+      document.getElementById('he-pick-count').textContent = picks.length ? picks.length + ' of ' + MAX_PICKS : '';
     }
     function togglePick(slug) {
-      var lines = picksBox.value.split('\n').filter(function (l) { return l.trim(); });
-      var at = lines.findIndex(function (l) { return l.split('|')[0].trim() === slug; });
-      if (at >= 0) lines.splice(at, 1); else lines.push(slug);
-      picksBox.value = lines.join('\n'); changed(picksBox); paint();
-    }
-    function toggleStop(slug) {
-      var ws = walkLines();
-      if (walkSel.value === 'new') {
-        var title = newIn.value.trim();
-        if (!title) { msg.textContent = 'Give the new walk a title first.'; newIn.focus(); return; }
-        ws.push({ title: title.replace(/:/g, ' '), slugs: [slug] });
-        newIn.value = '';
-        writeWalks(ws); fillWalkSelect(); walkSel.value = String(ws.length - 1); newIn.hidden = true;
-      } else {
-        var w = ws[Number(walkSel.value)], at = w.slugs.indexOf(slug);
-        if (at >= 0) w.slugs.splice(at, 1);
-        else if (w.slugs.length >= 6) { msg.textContent = 'A walk can have up to 6 stops.'; return; }
-        else w.slugs.push(slug);
-        writeWalks(ws); fillWalkSelect();
-      }
-      var cur = walkLines()[Number(walkSel.value)];
-      msg.textContent = cur && cur.slugs.length < 2 ? 'Add one more stop: a walk needs at least 2.' : '';
-      paint();
+      var i = picks.findIndex(function (p) { return p.slug === slug; });
+      if (i >= 0) picks.splice(i, 1);
+      else if (picks.length >= MAX_PICKS) { say('Up to ' + MAX_PICKS + ' favourites. Remove one to add another.'); return; }
+      else picks.push({ slug: slug, note: '' });
+      changed();
     }
 
-    function paint() {
-      var picks = pickSlugs();
+    // ---- Walks ----
+    var walkBox = document.getElementById('he-walks');
+    function paintWalks() {
+      walkBox.innerHTML = '';
+      walks.forEach(function (w, wi) {
+        var card = el('div', 'he__walk' + (wi === active ? ' is-active' : ''));
+        card.addEventListener('click', function (e) {
+          if (wi !== active && !e.target.closest('button, input')) { active = wi; paint(); }
+        });
+        var top = el('div', 'he__walk-top');
+        var title = el('input', 'he__title'); title.type = 'text'; title.maxLength = 80; title.value = w.title;
+        title.placeholder = 'Walk title, e.g. Coffee near the hotel'; title.setAttribute('aria-label', 'Walk title');
+        title.addEventListener('focus', function () { if (active !== wi) { active = wi; paintPicker(); card.classList.add('is-active');
+          Array.prototype.forEach.call(walkBox.children, function (c, k) { c.classList.toggle('is-active', k === wi); }); } });
+        title.addEventListener('input', function () { w.title = title.value; sync(); paintPicker(); });
+        title.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
+        top.appendChild(title);
+        var tools = el('div', 'he__tools');
+        tools.appendChild(iconBtn('↑', 'Move walk up', function () { move(walks, wi, -1); if (active === wi) active--; else if (active === wi - 1) active++; changed(); }, wi === 0));
+        tools.appendChild(iconBtn('↓', 'Move walk down', function () { move(walks, wi, 1); if (active === wi) active++; else if (active === wi + 1) active--; changed(); }, wi === walks.length - 1));
+        tools.appendChild(iconBtn('×', 'Delete this walk', function () {
+          if (w.slugs.length && !confirm('Delete the walk "' + (w.title || 'Untitled') + '"?')) return;
+          walks.splice(wi, 1);
+          if (active >= walks.length) active = walks.length - 1;
+          changed();
+        }));
+        top.appendChild(tools);
+        card.appendChild(top);
+
+        var tags = el('div', 'he__tags');
+        if (wi === 0) tags.appendChild(el('span', 'he__tag he__tag--first', 'Guests open on this walk'));
+        if (wi === active) tags.appendChild(el('span', 'he__tag', 'Adding stops here'));
+        else { var pick = el('button', 'he__link', 'Add stops to this walk'); pick.type = 'button';
+          pick.addEventListener('click', function () { active = wi; paint(); document.getElementById('hp').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+          tags.appendChild(pick); }
+        card.appendChild(tags);
+
+        var ol = el('ol', 'he__stops');
+        w.slugs.forEach(function (slug, si) {
+          var li = el('li', 'he__stop');
+          li.appendChild(el('span', 'he__num', String(si + 1)));
+          var main = el('div', 'he__main');
+          main.appendChild(el('span', 'he__name', label(slug)));
+          if (kind(slug)) main.appendChild(el('span', 'he__kind', kind(slug)));
+          li.appendChild(main);
+          var t = el('div', 'he__tools');
+          t.appendChild(iconBtn('↑', 'Earlier in the walk', function () { move(w.slugs, si, -1); changed(); }, si === 0));
+          t.appendChild(iconBtn('↓', 'Later in the walk', function () { move(w.slugs, si, 1); changed(); }, si === w.slugs.length - 1));
+          t.appendChild(iconBtn('×', 'Remove this stop', function () { w.slugs.splice(si, 1); changed(); }));
+          li.appendChild(t);
+          ol.appendChild(li);
+        });
+        card.appendChild(ol);
+        if (w.slugs.length < 2) card.appendChild(el('p', 'he__warn', w.slugs.length ? 'Add one more stop: a walk needs at least 2.' :
+          'Add 2 to 6 stops from the directory below, in walking order.'));
+        walkBox.appendChild(card);
+      });
+      document.getElementById('he-walks-empty').hidden = walks.length > 0;
+      document.getElementById('he-walk-count').textContent = walks.length ? walks.length + ' of ' + MAX_WALKS : '';
+      document.getElementById('he-new-walk').disabled = walks.length >= MAX_WALKS;
+    }
+    document.getElementById('he-new-walk').addEventListener('click', function () {
+      if (walks.length >= MAX_WALKS) return;
+      walks.push({ title: '', slugs: [] });
+      active = walks.length - 1;
+      changed();
+      var inputs = walkBox.querySelectorAll('.he__title');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    });
+    function toggleStop(slug) {
+      if (active < 0) { walks.push({ title: '', slugs: [] }); active = walks.length - 1; }
+      var w = walks[active], i = w.slugs.indexOf(slug);
+      if (i >= 0) w.slugs.splice(i, 1);
+      else if (w.slugs.length >= MAX_STOPS) { say('A walk can have up to ' + MAX_STOPS + ' stops.'); return; }
+      else w.slugs.push(slug);
+      changed();
+    }
+
+    // ---- The directory list ----
+    var qIn = document.getElementById('hp-q'), minsIn = document.getElementById('hp-mins'), groups = document.getElementById('hp-groups');
+    var list = document.getElementById('hp-list'), msg = document.getElementById('hp-msg'), to = document.getElementById('hp-to');
+    var group = '', places = [], timer = null, seq = 0, sayTimer = null;
+    function say(t) { msg.textContent = t; clearTimeout(sayTimer); if (t) sayTimer = setTimeout(function () { if (msg.textContent === t) msg.textContent = ''; }, 4000); }
+    function paintPicker() {
+      var w = walks[active];
+      to.textContent = w ? '+ Stop adds to: ' + (w.title.trim() || 'Untitled walk') + ' (' + w.slugs.length + ' of ' + MAX_STOPS + ')'
+                         : '+ Stop starts a new walk.';
       list.innerHTML = '';
       places.forEach(function (p) {
-        var li = document.createElement('li'); li.className = 'hp__item';
-        var info = document.createElement('div'); info.className = 'hp__info';
-        var name = document.createElement('span'); name.className = 'hp__name'; name.textContent = p.name;
-        var meta = document.createElement('span'); meta.className = 'hp__meta';
-        var kind = (p.category || '').replace(/_/g, ' '); kind = kind.charAt(0).toUpperCase() + kind.slice(1);
-        meta.textContent = [kind, p.mins != null ? p.mins + ' min walk' : '', p.rating ? '★ ' + p.rating + (p.count ? ' (' + p.count + ')' : '') : '',
-          p.mine ? 'your rating ' + p.mine : ''].filter(Boolean).join(' · ');
-        info.appendChild(name); info.appendChild(meta); li.appendChild(info);
-        var fav = document.createElement('button'); fav.type = 'button'; fav.className = 'hp__add';
-        var on = picks.indexOf(p.slug) >= 0; fav.classList.toggle('is-on', on);
-        fav.textContent = on ? '✓ Favourite' : '+ Favourite';
+        var li = el('li', 'hp__item'), main = el('div', 'hp__info');
+        main.appendChild(el('span', 'hp__name', p.name));
+        var k = (p.category || '').replace(/_/g, ' '); k = k.charAt(0).toUpperCase() + k.slice(1);
+        main.appendChild(el('span', 'hp__meta', [k, p.mins != null ? p.mins + ' min walk' : '',
+          p.rating ? '★ ' + p.rating + (p.count ? ' (' + p.count + ')' : '') : '', p.mine ? 'your rating ' + p.mine : ''].filter(Boolean).join(' · ')));
+        li.appendChild(main);
+        var isPick = picks.some(function (x) { return x.slug === p.slug; });
+        var fav = el('button', 'hp__add' + (isPick ? ' is-on' : ''), isPick ? '✓ Favourite' : '+ Favourite'); fav.type = 'button';
         fav.addEventListener('click', function () { togglePick(p.slug); });
-        var stop = document.createElement('button'); stop.type = 'button'; stop.className = 'hp__add';
-        var inw = inWalk(p.slug); stop.classList.toggle('is-on', inw);
-        stop.textContent = inw ? '✓ In walk' : '+ Walk';
+        var stopAt = w ? w.slugs.indexOf(p.slug) : -1;
+        var stop = el('button', 'hp__add' + (stopAt >= 0 ? ' is-on' : ''), stopAt >= 0 ? '✓ Stop ' + (stopAt + 1) : '+ Stop'); stop.type = 'button';
         stop.addEventListener('click', function () { toggleStop(p.slug); });
-        li.appendChild(fav); li.appendChild(stop); list.appendChild(li);
+        li.appendChild(fav); li.appendChild(stop);
+        list.appendChild(li);
       });
     }
+    function paint() { paintPicks(); paintWalks(); paintPicker(); }
 
     function load() {
       var lat = f.lat.value.trim(), lng = f.lng.value.trim();
-      if (!lat || !lng) { places = []; paint(); msg.textContent = 'Add the hotel’s latitude and longitude to see places around it.'; return; }
+      if (!lat || !lng) { places = []; paintPicker(); msg.textContent = 'Add the hotel’s latitude and longitude to see places around it.'; return; }
       var mine = ++seq;
       msg.textContent = 'Loading…';
-      var u = '/admin/hotels/places?' + new URLSearchParams({ lat: lat, lng: lng, q: qIn.value.trim(), group: group, mins: minsIn.value });
-      fetch(u, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      fetch('/admin/hotels/places?' + new URLSearchParams({ lat: lat, lng: lng, q: qIn.value.trim(), group: group, mins: minsIn.value }),
+            { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (mine !== seq) return;
           places = d.places || [];
+          places.forEach(know);
           msg.textContent = d.error || (places.length ? '' : 'Nothing found here. Try a longer walk or another kind of place.');
           paint();
         })
         .catch(function () { if (mine === seq) msg.textContent = 'Couldn’t load the directory. Try again.'; });
     }
     qIn.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 350); });
+    qIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); load(); } });   // not "save the form"
     minsIn.addEventListener('change', load);
-    [qIn, newIn].forEach(function (el) {   // Enter here mustn't submit (save) the whole form
-      el.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (el === qIn) load(); } });
-    });
     groups.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       group = b.getAttribute('data-g') || '';
       Array.prototype.forEach.call(groups.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
       load();
     });
-    // typing in the boxes yourself keeps the buttons in step
-    picksBox.addEventListener('input', function (e) { if (e.isTrusted) paint(); });
-    walksBox.addEventListener('input', function (e) { if (e.isTrusted) { fillWalkSelect(); paint(); } });
     f.lat.addEventListener('change', load); f.lng.addEventListener('change', load);
-    fillWalkSelect();
+    paint();
     load();
   })();
 </script>
