@@ -512,7 +512,7 @@
     var w = HOTEL && HOTEL.walk;
     if (!w || !w.s || groupLink) return false;
     if (!showLinked(new URLSearchParams({ s: w.s, t: w.title || 'A walk from our door' }))) return false;
-    try { localStorage.setItem('mf-hotel-welcomed-' + HOTEL.slug, '1'); } catch (e) {}
+    if (!HOTEL.preview) { try { localStorage.setItem('mf-hotel-welcomed-' + HOTEL.slug, '1'); } catch (e) {} }
     say('Welcome from ' + HOTEL.name + '! Here’s our walk from the door: ' + (w.title || 'a walk from our door') +
         '. Tap Start when you’re ready, or open Guide for our favourite places.', true, true);
     return true;
@@ -563,10 +563,11 @@
         history.replaceState(history.state, '', location.pathname + (q === '?' ? '' : q) + location.hash);
       } catch (e) {}
     }
+    var always = hello || !!(HOTEL && HOTEL.preview);   // the hotel builder's preview always shows the card
     try {
-      if (localStorage.getItem(KEY) && !hello) return;
-      localStorage.setItem(KEY, '1');
-    } catch (e) { if (!hello) return; }   // no storage (private mode): skip it rather than show it every time
+      if (localStorage.getItem(KEY) && !always) return;
+      if (!(HOTEL && HOTEL.preview)) localStorage.setItem(KEY, '1');
+    } catch (e) { if (!always) return; }   // no storage (private mode): skip it rather than show it every time
     if (HOTEL || !coach) { intro.hidden = false; return; }
     startCoach(hello);
   }

@@ -49,9 +49,10 @@
 </div>
 {% endfor %}
 
-<div class="admin-card" id="edit">
+<div class="admin-card hb" id="edit">
+ <div class="hb__form">
   <h2 style="margin-top:0;">{{ 'Edit ' ~ edit.name if edit else 'Add a hotel' }}</h2>
-  <form method="post" action="{{ url_for('hotels.admin_save') }}">
+  <form method="post" action="{{ url_for('hotels.admin_save') }}" id="hb-form">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
     <label class="admin-field"><span>Hotel name</span>
@@ -75,7 +76,69 @@
     <label class="admin-field"><span>Walks from the door <em>one per line: <code>Title: listing, listing, listing</code> (2 to 6 stops, in walking order)</em></span>
       <textarea name="walks" rows="4">{{ edit.walks_text if edit else '' }}</textarea></label>
     <button type="submit" class="admin-btn admin-btn--primary">{{ 'Save changes' if edit else 'Add hotel' }}</button>
+    <button type="submit" class="admin-btn" id="hb-preview" formaction="{{ url_for('hotels.admin_preview') }}" formtarget="hb-frame" formnovalidate>Preview</button>
     {% if edit %}<a class="admin-btn" href="{{ url_for('hotels.admin_list') }}">Cancel</a>{% endif %}
   </form>
+ </div>
+
+ {# The phone preview: the guest page for the form as it stands (hotels.admin_preview). Nothing is saved
+    until "Save changes"; it redraws a moment after you stop typing. #}
+ <aside class="hb__side" aria-label="Preview">
+  <div class="hb__head"><strong>Guest preview</strong><span class="hb__tag">Not saved yet</span></div>
+  <div class="hb__phone"><iframe name="hb-frame" id="hb-frame" title="Guest preview" src="about:blank"></iframe></div>
+  <p class="hb__status" id="hb-status" role="status" aria-live="polite">Fill in the position and a few places to see the guest page.</p>
+ </aside>
 </div>
+
+<style>
+  .hb { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; align-items: start; }
+  .hb__side { position: sticky; top: 16px; }
+  .hb__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .hb__tag { padding: 3px 10px; border-radius: 999px; background: rgba(198, 146, 85, 0.16); color: #8a6a3c; font-size: 12px; font-weight: 800; }
+  .hb__phone { position: relative; width: 100%; aspect-ratio: 390 / 760; border-radius: 34px; padding: 10px; box-sizing: border-box;
+    background: #1f2522; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28); }
+  .hb__phone iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 25px; background: #f6f3ec; }
+  .hb__phone.is-busy::after { content: "Updating…"; position: absolute; left: 50%; top: 22px; transform: translateX(-50%); padding: 5px 12px;
+    border-radius: 999px; background: rgba(31, 37, 34, 0.85); color: #fff; font-size: 12px; font-weight: 800; }
+  .hb__status { margin: 10px 2px 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-faint, #6b746f); }
+  .hb__status b { color: #a4303f; }
+  @media (max-width: 980px) { .hb { grid-template-columns: 1fr; } .hb__side { position: static; max-width: 380px; } }
+</style>
+<script>
+  (function () {
+    var form = document.getElementById('hb-form'), btn = document.getElementById('hb-preview');
+    var frame = document.getElementById('hb-frame'), phone = frame.parentNode, status = document.getElementById('hb-status');
+    if (!form || !btn) return;
+    var timer = null;
+    function ready() { var f = form.elements; return f.lat.value.trim() && f.lng.value.trim(); }
+    function refresh() {
+      if (!ready()) { status.textContent = 'Add the latitude and longitude to see the guest page.'; return; }
+      phone.classList.add('is-busy');
+      btn.click();   // posts the form into the phone (formaction / formtarget on the button)
+    }
+    // Redraw a moment after typing stops (not on every key)
+    form.addEventListener('input', function (e) {
+      if (!/^(lat|lng|name|welcome|picks|walks)$/.test(e.target.name)) return;
+      clearTimeout(timer);
+      timer = setTimeout(refresh, 1200);
+    });
+    frame.addEventListener('load', function () {
+      phone.classList.remove('is-busy');
+      var w = frame.contentWindow, info = null;
+      try { info = w.HOTEL && w.HOTEL.preview; } catch (e) {}
+      if (!info) { if (frame.getAttribute('src') !== 'about:blank' || w.location.href !== 'about:blank') status.textContent = ''; return; }
+      var bits = [info.picks + ' favourite' + (info.picks === 1 ? '' : 's'), info.walks + ' walk' + (info.walks === 1 ? '' : 's') + ' from the door'];
+      var txt = bits.join(' · ') + '.';
+      if (info.walks) txt += ' Guests open on the first walk.';
+      status.innerHTML = '';
+      status.appendChild(document.createTextNode(txt));
+      if (info.missing && info.missing.length) {
+        var b = document.createElement('b');
+        b.textContent = ' Not found in the directory (left out): ' + info.missing.join(', ');
+        status.appendChild(b);
+      }
+    });
+    if (ready()) refresh();   // editing: show it straight away
+  })();
+</script>
 {% endblock %}

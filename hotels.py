@@ -10,6 +10,7 @@ Hotel links: a guest guide built on the walk map, one link per hotel.
   POST /admin/hotels/demo            make the demo hotel, filled from the directory around it
   POST /admin/hotels/<id>/fill       fill a hotel's favourites and walks from the directory around it
   POST /admin/hotels/<id>/toggle     pause / switch on a hotel's link
+  POST /admin/hotels/preview         the guest page for the form as it stands, not saved (the builder's phone preview)
 
 Opening a hotel link marks the visit (session["hotel_guest"]) so walk_planner.py lets that phone plan
 walks without signing in: HOTEL_GUEST_LIMIT walks a day per phone (default 10), HOTEL_DAILY_CAP per hotel
@@ -296,14 +297,9 @@ def _lookup(slugs):
     return _directory_places(slugs)
 
 
-@hotels_bp.post("/admin/hotels")
-@owner_required
-def admin_save():
-    _tables()
-    if not _csrf_ok():
-        abort(403)
-    f = request.form
-    hid = (f.get("id") or "").strip()
+def _parse(f, strict=True):
+    """The builder form -> (hotel fields, None) or (None, the problem). strict=False (the preview) lets a
+    missing name or link name through."""
     name = " ".join(str(f.get("name") or "").split())[:120]
     slug = str(f.get("slug") or "").strip().lower()
     try:
@@ -311,11 +307,9 @@ def admin_save():
         if not (-90 <= lat <= 90 and -180 <= lng <= 180):
             raise ValueError
     except (TypeError, ValueError):
-        flash("The hotel needs its map position (latitude and longitude).", "warning")
-        return redirect(url_for("hotels.admin_list", edit=hid or None))
-    if not name or not _SLUG.match(slug):
-        flash("Give the hotel a name and a link name (lowercase letters, numbers and dashes).", "warning")
-        return redirect(url_for("hotels.admin_list", edit=hid or None))
+        return None, "The hotel needs its map position (latitude and longitude)."
+    if strict and (not name or not _SLUG.match(slug)):
+        return None, "Give the hotel a name and a link name (lowercase letters, numbers and dashes)."
     # Favourites: one listing slug per line, optionally "slug | a short note".
     pick_lines = [ln.split("|", 1) for ln in str(f.get("picks") or "").splitlines() if ln.strip()][:MAX_PICKS]
     pick_slugs = [p[0].strip() for p in pick_lines if _PLACE.match(p[0].strip())]
@@ -333,16 +327,48 @@ def admin_save():
     try:
         found = _lookup(list(dict.fromkeys(pick_slugs + [s for _, ss in walk_lines for s in ss])))
     except Exception as exc:  # noqa: BLE001
-        flash(f"Couldn't check the places with the directory: {exc}", "warning")
-        return redirect(url_for("hotels.admin_list", edit=hid or None))
+        return None, f"Couldn't check the places with the directory: {exc}"
     missing = [s for s in dict.fromkeys(pick_slugs + [s for _, ss in walk_lines for s in ss]) if s not in found]
     picks = [{**_stop(found[s]), **({"note": notes[s]} if notes.get(s) else {})} for s in pick_slugs if s in found]
     walks = [{"title": t, "stops": [_stop(found[s]) for s in ss if s in found]} for t, ss in walk_lines]
     walks = [w for w in walks if len(w["stops"]) >= 2]
-    row = {"name": name, "slug": slug, "address": " ".join(str(f.get("address") or "").split())[:200],
-           "city": " ".join(str(f.get("city") or "").split())[:80], "lat": lat, "lng": lng,
-           "welcome": str(f.get("welcome") or "").strip()[:400], "picks": json.dumps(picks), "walks": json.dumps(walks),
-           "now": _now()}
+    return {"name": name, "slug": slug, "address": " ".join(str(f.get("address") or "").split())[:200],
+            "city": " ".join(str(f.get("city") or "").split())[:80], "lat": lat, "lng": lng,
+            "welcome": str(f.get("welcome") or "").strip()[:400], "picks": picks, "walks": walks, "missing": missing}, None
+
+
+@hotels_bp.post("/admin/hotels/preview")
+@owner_required
+def admin_preview():
+    """The builder's phone preview: the guest page for the form as it is now. Nothing is saved or counted."""
+    _tables()
+    if not _csrf_ok():
+        abort(403)
+    h, problem = _parse(request.form, strict=False)
+    if not h:
+        return render_template("admin/hotel_preview_note.html", note=problem)
+    h["name"] = h["name"] or "Your hotel"
+    h["slug"] = h["slug"] if _SLUG.match(h["slug"]) else "preview"
+    page = guide(h)
+    page["preview"] = {"missing": h["missing"], "picks": len(h["picks"]), "walks": len(h["walks"])}
+    from walk_planner import render_walk
+    return render_walk(hotel=page)
+
+
+@hotels_bp.post("/admin/hotels")
+@owner_required
+def admin_save():
+    _tables()
+    if not _csrf_ok():
+        abort(403)
+    f = request.form
+    hid = (f.get("id") or "").strip()
+    h, problem = _parse(f)
+    if not h:
+        flash(problem, "warning")
+        return redirect(url_for("hotels.admin_list", edit=hid or None))
+    missing = h.pop("missing")
+    row = {**h, "picks": json.dumps(h["picks"]), "walks": json.dumps(h["walks"]), "now": _now()}
     try:
         if hid:
             db.execute("UPDATE hotels SET name=:name, slug=:slug, address=:address, city=:city, lat=:lat, lng=:lng, "
