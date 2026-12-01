@@ -770,13 +770,16 @@
   var mineSearch = document.getElementById('walkplan-mine-search'), mineQ = document.getElementById('walkplan-mine-q');
   var mineSugg = document.getElementById('walkplan-mine-sugg');
   var mineCity = null, mineAsk = null;   // a city they picked, or a search to look up (null, null: the map's city)
-  function setMine(open) {
+  var mineEditing = false;   // the ranking's arrows only show after "Edit" (until "Done")
+  var mineBackFromView = false;   // a listing opened with "View": closing it brings My places back
+  function setMine(open, keep) {
     if (!mine) return;
     if (open) setDrawer(false);
     root.classList.toggle('mine-open', open);
     mine.setAttribute('aria-hidden', open ? 'false' : 'true');
     minePull.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) { mineCity = null; mineAsk = null; if (mineQ) mineQ.value = ''; loadMine(); }
+    if (open && keep && mineData) { paintMineView(); return; }   // back from a listing: same city, same list
+    if (open) { mineCity = null; mineAsk = null; mineEditing = false; if (mineQ) mineQ.value = ''; loadMine(); }
     else if (typeof stopGroupPoll === 'function') stopGroupPoll();
   }
   function loadMine() {
@@ -798,6 +801,7 @@
       });
     }
     stopGroupPoll();
+    mineNote.classList.remove('has-edit');   // only the ranking's note carries the Edit button
     if (mineSearch) mineSearch.hidden = true;   // the city search is for the Places view (paintMine shows it)
     if (mineSugg) mineSugg.hidden = true;
     if (mineStops) mineStops.innerHTML = '';
@@ -845,8 +849,19 @@
       return;
     }
     var ranked = !!d.ranked;
-    if (ranked) mineNote.innerHTML = 'Your ranking. Use the arrows to put <b>your favourite</b> first.';
-    else {
+    if (!ranked) mineEditing = false;
+    if (ranked) {
+      // The arrows stay out of the way until "Edit"; "Done" puts them away again.
+      mineNote.innerHTML = mineEditing ? '<span>Use the arrows to put <b>your favourite</b> first.</span>' : '';
+      if (!mineEditing) mineNote.appendChild(el('span', '', 'Your ranking' + (d.city ? ' in ' + d.city : '') + '.'));
+      var edit = el('button', 'walkplan__mine-edit' + (mineEditing ? ' is-done' : ''), mineEditing ? 'Done' : 'Edit');
+      edit.type = 'button';
+      edit.setAttribute('aria-pressed', mineEditing ? 'true' : 'false');
+      edit.addEventListener('click', function () { mineEditing = !mineEditing; paintMine(); });
+      mineNote.appendChild(edit);
+      mineNote.classList.add('has-edit');
+    } else {
+      mineNote.classList.remove('has-edit');
       var left = from - places.length;
       mineNote.innerHTML = 'Save <b>' + left + ' more place' + (left === 1 ? '' : 's') + '</b> here to start your ranking.';
     }
@@ -864,10 +879,16 @@
         dir.href = HOME + '?' + new URLSearchParams({ go: p.slug, t: p.name }).toString();
         dir.addEventListener('click', function (e) { e.preventDefault(); walkTo(p); });
         meta.appendChild(dir);
+        // View: the place's full listing, opened on the map just like tapping its pin (back brings the list back).
+        meta.appendChild(document.createTextNode(' \u00b7 '));
+        var see = el('a', 'walkplan__mine-view', 'View');
+        see.href = directory ? directory + '/listing/' + encodeURIComponent(p.slug) : '#';
+        see.addEventListener('click', function (e) { e.preventDefault(); viewListing(p); });
+        meta.appendChild(see);
       }
       body.appendChild(meta);
       li.appendChild(body);
-      if (ranked) {
+      if (ranked && mineEditing) {
         var mv = el('span', 'walkplan__mine-move');
         var up = el('button', '', '▲'), down = el('button', '', '▼');
         up.type = down.type = 'button';
@@ -1572,6 +1593,12 @@
     startGroupPoll();
   }
 
+  function viewListing(p) {
+    mineBackFromView = true;
+    setMine(false);
+    post({ type: 'mansfield:show-listing', listing: p.slug, name: p.name || '', category: p.category || '',
+           lat: p.lat, lng: p.lng, back: 'Back to my places' });
+  }
   function walkTo(p) {
     setMine(false);
     msg.hidden = true;
@@ -1897,6 +1924,7 @@
     if (t === 'mansfield:panel') {   // a full-screen listing is open on the map: get our buttons out of its way
       root.classList.toggle('has-panel', !!e.data.open);
       if (e.data.open) msg.hidden = true;
+      else if (mineBackFromView) { mineBackFromView = false; setMine(true, true); }   // opened from My places' View
       return;
     }
     if (!plan) return;

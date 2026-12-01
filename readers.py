@@ -777,7 +777,7 @@ def my_places(reader_id, lat, lng, city=None, q=None):
     near.sort(key=lambda r: (r["pos"] is None, r["pos"] if r["pos"] is not None else 0, r["created_at"]))
     return [{
         "key": r["place_key"], "name": r["name"], "category": r["category"], "address": r["address"],
-        "photo": r["photo_url"], "slug": _listing_slug(r["listing_url"]),
+        "photo": r["photo_url"], "slug": _listing_slug(r["listing_url"]), "lat": r["lat"], "lng": r["lng"],
         "directions": f"https://www.google.com/maps/dir/?api=1&destination={r['lat']},{r['lng']}&travelmode=walking",
     } for r in near], shown, cities, None
 

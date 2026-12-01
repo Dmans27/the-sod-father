@@ -672,6 +672,16 @@
   .walkplan__mine-sugg button span { font-weight: 600; font-size: 13px; color: rgba(31, 37, 34, 0.5); }
   .walkplan__mine-sugg .is-on span { color: #2f5e3a; }
   .walkplan .walkplan__mine-move button { background: rgba(31, 37, 34, 0.07); color: var(--ink-soft); }
+  /* My places: the ranking's Edit / Done button (the arrows only show while editing), and View beside Directions */
+  .walkplan .walkplan__mine-note.has-edit { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .walkplan .walkplan__mine-edit { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px;
+    border: 0; border-radius: 999px; background: rgba(47, 94, 58, 0.1); color: var(--forest); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .walkplan .walkplan__mine-edit::before { content: ""; width: 14px; height: 14px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13.5 6.5l4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13.5 6.5l4 4'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .walkplan .walkplan__mine-edit.is-done { background: var(--forest); color: #f6f3ec; }
+  .walkplan .walkplan__mine-edit.is-done::before { display: none; }
+  .walkplan .walkplan__mine-edit:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
   .walkplan .walkplan__build-name, .walkplan .walkplan__build-search { background-color: var(--card); border-color: rgba(31, 37, 34, 0.14); color: var(--ink-soft); }
   .walkplan .walkplan__build-name:focus, .walkplan .walkplan__build-search:focus { border-color: var(--forest); }
   .walkplan .walkplan__build-hit { background: var(--card); }
@@ -1273,6 +1283,6 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=65" defer></script>
+<script src="/static/js/walk-planner.js?v=66" defer></script>
 <script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}
