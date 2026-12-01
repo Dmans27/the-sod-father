@@ -1,0 +1,53 @@
+{% extends "admin/_layout.html" %}
+{% block title %}Peanut-free reports{% endblock %}
+
+{% block admin_content %}
+<style>
+  .pr-list { list-style: none; margin: 0; padding: 0; }
+  .pr-item { border: 1px solid var(--line, #e3e3e3); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; }
+  .pr-item.is-pending { border-color: #2f5e3a; }
+  .pr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 6px; }
+  .pr-head h2 { margin: 0; font-size: 17px; }
+  .pr-sub { font-size: 13px; color: var(--ink-faint, #666); }
+  .pr-note { margin: 6px 0 8px; font-size: 15px; line-height: 1.5; }
+  .pr-tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eef5ea; color: #2f5e3a; }
+  .pr-tag.is-rejected { background: #f6e9e7; color: #a33b2a; }
+  .pr-tag.is-pending { background: #2f5e3a; color: #fff; }
+  .pr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pr-actions button { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: none; font: inherit; font-weight: 700; cursor: pointer; }
+  .pr-actions button.is-approve { background: #2f5e3a; border-color: #2f5e3a; color: #fff; }
+</style>
+
+<div class="admin-page-head">
+  <h1>Peanut-free reports</h1>
+</div>
+<p class="admin-hint">
+  Walkers who ate peanut-free somewhere can say so from the place's listing or a walk stop. Nothing shows publicly until you
+  approve it. Approved reports add to the place's peanut-free badge as "N walkers ate peanut-free here", next to your own
+  check from Add my place. Walkers are never named. Approve only reports that are specific about what they ate.
+  {{ pending }} waiting for review.
+</p>
+
+{% if not rows %}
+  <p class="pr-sub">No reports yet.</p>
+{% else %}
+<ul class="pr-list">
+  {% for r in rows %}
+    <li class="pr-item{% if r.status == 'pending' %} is-pending{% endif %}">
+      <div class="pr-head">
+        <h2>{% if directory %}<a href="{{ directory }}/listing/{{ r.slug }}" target="_blank" rel="noopener">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}</h2>
+        <span class="pr-tag is-{{ r.status }}">{{ r.status|capitalize }}</span>
+        <span class="pr-sub">Ate there {{ r.ate_on }} · from {{ r.who or 'a walker' }} · sent {{ r.created_at[:10] }}</span>
+      </div>
+      <p class="pr-note">“{{ r.note }}”</p>
+      <p class="pr-sub">{% if r.staff_knew %}Staff knew about the allergy.{% else %}Didn't say whether staff knew.{% endif %}</p>
+      <form method="post" action="{{ url_for('peanut_reports.admin_decide', report_id=r.id) }}" class="pr-actions">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if r.status != 'approved' %}<button type="submit" name="action" value="approve" class="is-approve">Approve</button>{% endif %}
+        {% if r.status != 'rejected' %}<button type="submit" name="action" value="reject">Reject</button>{% endif %}
+      </form>
+    </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

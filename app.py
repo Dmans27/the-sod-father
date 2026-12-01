@@ -33,6 +33,7 @@ import profiles  # noqa: F401 -- adds the walk history and cities routes to frie
 from group_maps import group_bp
 from pulses import pulses_bp
 from maps_transfer import maps_bp
+from peanut_reports import peanut_bp
 from hotels import hotels_bp
 from push import push_bp
 from guests import guests_bp
@@ -62,6 +63,7 @@ app.register_blueprint(pulses_bp)  # 8-hour videos pulsing on the walk map (see 
 app.register_blueprint(guests_bp)  # "Sign in as guest": temporary accounts with a few free walk plans (see guests.py)
 app.register_blueprint(push_bp)  # notifications to the iOS app (see push.py)
 app.register_blueprint(hotels_bp)  # hotel links: a guest guide on the walk map, /h/<slug> (see hotels.py)
+app.register_blueprint(peanut_bp)  # walkers' peanut-free reports, approved by the owner (see peanut_reports.py)
 app.register_blueprint(maps_bp)  # bring a Google / Apple Maps list in, take one out (see maps_transfer.py)
 app.register_blueprint(seo_bp)  # robots.txt, sitemap.xml, feed.xml, share images (see seo.py)
 register_seo(app)  # canonical addresses + optional analytics for every page

@@ -638,8 +638,8 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
         where = ("inside the area you drew" if area_kind == "circle" else "in this part of the map" if area_kind == "view"
                  else "near you" if settings["near_me"] else ("around " + (settings["place"] or settings["city"])))
         if settings["peanut"]:
-            return {"clarify": f"I don't know any peanut-free places {where} yet. Danny adds them after eating there himself, "
-                               "so try a sights walk, or another part of town."}
+            return {"clarify": f"I don't know any peanut-free places {where} yet. Places are added after Danny or a walker "
+                               "ate there peanut-free, so try a sights walk, or another part of town."}
         return {"clarify": f"I couldn't find matching places {where} in the directory yet. Try a different kind of place or a bigger area."}
 
     start = (lng, lat) if settings["near_me"] and not settings["place"] and lat is not None and lng is not None else None
@@ -656,7 +656,8 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
 
     note = ""
     if settings["peanut"]:
-        note = "Danny ate peanut-free at every place to eat on this walk. Always tell staff about your allergy."
+        note = ("Every place to eat on this walk was checked peanut-free by Danny or by walkers he reviewed. "
+                "Always tell staff about your allergy.")
         if len(stops) < settings["count"]:
             note = "Only a few peanut-free places so far, so the walk is shorter. " + note
     elif len(stops) < settings["count"]:

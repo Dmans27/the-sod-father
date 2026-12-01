@@ -142,6 +142,9 @@
     }
     if (d.type === 'mansfield:hello') {
       loadKeys().then(function () { tell(e.source, e.origin); });
+    } else if (d.type === 'mansfield:peanut-report') {   // "I ate peanut-free here" on a listing in the map
+      var ps = String(d.listing || '');
+      if (/^[A-Za-z0-9][A-Za-z0-9_-]{0,200}$/.test(ps)) openPeanut({ slug: ps, name: String(d.name || '').slice(0, 120) });
     } else if (d.type === 'mansfield:save-place' && d.place) {
       var frame = frames().filter(function (f) { return f.contentWindow === e.source; })[0];
       var slug = articleSlug(frame);
@@ -151,6 +154,65 @@
       });
     }
   });
+
+  // ── "I ate peanut-free here": a walker's report, reviewed by the owner before it shows ──
+  // Opened from a listing in the map (mansfield:peanut-report) or a walk stop (window.MansfieldPeanut.open).
+  var pnr = null;
+  function closePeanut() { if (pnr) { pnr.classList.remove('is-open'); setTimeout(function () { if (pnr) pnr.hidden = true; }, 220); } }
+  function openPeanut(place) {
+    if (!pnr) {
+      pnr = document.createElement('div');
+      pnr.className = 'pnr';
+      pnr.hidden = true;
+      pnr.innerHTML =
+        '<div class="pnr__scrim" data-pnr-close></div>' +
+        '<form class="pnr__panel" role="dialog" aria-modal="true" aria-labelledby="pnr-title" novalidate>' +
+          '<button type="button" class="pnr__close" data-pnr-close aria-label="Close">&times;</button>' +
+          '<p class="pnr__kicker">Peanut-free report</p>' +
+          '<h2 class="pnr__title" id="pnr-title"></h2>' +
+          '<div class="pnr__body"></div>' +
+        '</form>';
+      document.body.appendChild(pnr);
+      pnr.addEventListener('click', function (e) { if (e.target.closest('[data-pnr-close]')) closePeanut(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pnr && !pnr.hidden) closePeanut(); });
+    }
+    var form = pnr.querySelector('form'), body = pnr.querySelector('.pnr__body');
+    pnr.querySelector('.pnr__title').textContent = 'I ate peanut-free at ' + (place.name || 'this place');
+    if (!READER.signedIn) {
+      body.innerHTML = '<p class="pnr__hint">Sign in to share what you ate, so others with a peanut allergy can eat there too.</p>' +
+        '<a class="pnr__btn" href="/account/login?next=' + encodeURIComponent(location.pathname + location.search) + '">Sign in</a>';
+    } else {
+      var today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      body.innerHTML =
+        '<label class="pnr__label" for="pnr-note">What did you eat?</label>' +
+        '<textarea id="pnr-note" class="pnr__input" maxlength="280" rows="3" placeholder="e.g. Had the goulash and bread; the waiter checked every dish with the kitchen."></textarea>' +
+        '<label class="pnr__check"><input type="checkbox" id="pnr-staff"> Staff knew about my peanut allergy</label>' +
+        '<label class="pnr__label" for="pnr-date">When?</label>' +
+        '<input type="date" id="pnr-date" class="pnr__input pnr__date" max="' + today + '" value="' + today + '">' +
+        '<p class="pnr__hint">Danny reads every report before it shows. Your name is never shown, only "a walker ate peanut-free here".</p>' +
+        '<p class="pnr__error" role="alert" hidden></p>' +
+        '<button type="submit" class="pnr__btn">Send report</button>';
+    }
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var btn = form.querySelector('.pnr__btn'), err = form.querySelector('.pnr__error');
+      if (!btn || !err) return;
+      btn.disabled = true; btn.textContent = 'Sending\u2026'; err.hidden = true;
+      api('POST', '/api/peanut-reports', { slug: place.slug, name: place.name, note: form.querySelector('#pnr-note').value,
+        staffKnew: form.querySelector('#pnr-staff').checked, ateOn: form.querySelector('#pnr-date').value }).then(function (res) {
+        btn.disabled = false; btn.textContent = 'Send report';
+        if (res.ok) { closePeanut(); toast('Thanks! Danny will review your peanut-free report for <b>' + esc(place.name) + '</b>.'); return; }
+        err.textContent = (res.data && res.data.error) || 'That couldn\'t be sent. Please try again.';
+        err.hidden = false;
+      }, function () { btn.disabled = false; btn.textContent = 'Send report'; err.textContent = 'Couldn\'t reach the server. Please try again.'; err.hidden = false; });
+    };
+    pnr.hidden = false;
+    void pnr.offsetHeight;
+    pnr.classList.add('is-open');
+    var first = form.querySelector('textarea, a.pnr__btn');
+    if (first) setTimeout(function () { first.focus({ preventScroll: true }); }, 60);
+  }
+  window.MansfieldPeanut = { open: openPeanut };
 
   // Came back from signing in with a place waiting: save it now.
   function applyPending() {

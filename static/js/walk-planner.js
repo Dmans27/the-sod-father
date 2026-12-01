@@ -1735,6 +1735,7 @@
   }
 
   // Peanut-free: the curator ate peanut-free there (set in the directory's /admin/my-place).
+  var EAT_GROUPS = ['food', 'coffee', 'bars', 'wine', 'rooftops'];   // where a peanut allergy matters
   var PEANUT_ICON = '<circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/>';
   function peanutMark(text) {
     var m = el('span', 'pfmark');
@@ -2263,6 +2264,12 @@
         body.appendChild(wl);
       }
       if (s.why) body.appendChild(el('p', 'wsheet__why', s.why));
+      if (s.slug && window.MansfieldPeanut && EAT_GROUPS.indexOf(s.group) >= 0) {   // a walker's peanut-free report (reviewed first)
+        var pfr = el('button', 'wsheet__pfreport', s.peanut ? 'Ate peanut-free here too?' : 'Ate peanut-free here? Tell others');
+        pfr.type = 'button';
+        pfr.addEventListener('click', function (ev) { ev.stopPropagation(); window.MansfieldPeanut.open({ slug: s.slug, name: s.name }); });
+        body.appendChild(pfr);
+      }
       main.appendChild(body);
       li.appendChild(main);
       var foot = el('div', 'wsheet__foot');
