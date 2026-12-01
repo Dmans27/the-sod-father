@@ -770,7 +770,8 @@
   var mineSearch = document.getElementById('walkplan-mine-search'), mineQ = document.getElementById('walkplan-mine-q');
   var mineSugg = document.getElementById('walkplan-mine-sugg');
   var mineCity = null, mineAsk = null;   // a city they picked, or a search to look up (null, null: the map's city)
-  var mineEditing = false;   // the ranking's arrows only show after "Edit" (until "Done")
+  var mineEditing = false;
+  var transfer = null;       // Google & Apple Maps: {kind: 'places'|'route', id, title} while that view is open   // the ranking's arrows only show after "Edit" (until "Done")
   var mineBackFromView = false;   // a listing opened with "View": closing it brings My places back
   function setMine(open, keep) {
     if (!mine) return;
@@ -779,7 +780,7 @@
     mine.setAttribute('aria-hidden', open ? 'false' : 'true');
     minePull.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open && keep && mineData) { paintMineView(); return; }   // back from a listing: same city, same list
-    if (open) { mineCity = null; mineAsk = null; mineEditing = false; if (mineQ) mineQ.value = ''; loadMine(); }
+    if (open) { mineCity = null; mineAsk = null; mineEditing = false; transfer = null; if (mineQ) mineQ.value = ''; loadMine(); }
     else if (typeof stopGroupPoll === 'function') stopGroupPoll();
   }
   function loadMine() {
@@ -795,7 +796,7 @@
   // Which view the panel shows: the ranking, the reader's routes, or the route builder.
   function paintMineView() {
     if (mineTabs) {
-      mineTabs.hidden = !!(building || group || groupNew);
+      mineTabs.hidden = !!(building || group || groupNew || transfer);
       Array.prototype.forEach.call(mineTabs.querySelectorAll('[data-mine-view]'), function (b) {
         b.setAttribute('aria-selected', b.getAttribute('data-mine-view') === mineView ? 'true' : 'false');
       });
@@ -806,7 +807,8 @@
     if (mineSugg) mineSugg.hidden = true;
     if (mineStops) mineStops.innerHTML = '';
     if (!building && !group) miniHide();
-    if (building) paintBuilder();
+    if (transfer) paintTransfer();
+    else if (building) paintBuilder();
     else if (groupNew) paintGroupNew();
     else if (group) paintGroup();
     else if (mineView === 'routes') paintRoutes();
@@ -846,6 +848,7 @@
       mineList.appendChild(el('li', 'walkplan__mine-empty',
         'Tap a pin on the map and press “+ Save”. Once you’ve saved ' + from + ' places here, your ranking starts and you can share it.'));
       mineFoot.appendChild(buildButton());
+      mineFoot.appendChild(mapsButton({ kind: 'places' }, 'Import from Google or Apple Maps'));
       return;
     }
     var ranked = !!d.ranked;
@@ -915,6 +918,142 @@
       }
     }
     mineFoot.appendChild(buildButton());   // saved places or any place from the directory search
+    mineFoot.appendChild(mapsButton({ kind: 'places' }));
+  }
+  function mapsButton(what, label) {
+    var b = el('button', 'walkplan__acct-btn walkplan__acct-btn--ghost walkplan__maps-btn', label || 'Google & Apple Maps');
+    b.type = 'button';
+    b.addEventListener('click', function () { transfer = what; paintMineView(); });
+    return b;
+  }
+
+  // ── Google & Apple Maps: take a list out, bring one in ────────────────
+  // Neither lets another app write into someone's lists, so "out" is a file Google My Maps imports in one
+  // go, plus each place opening in Google or Apple Maps to Save / Add to Guide one by one. "In" is a Google
+  // Takeout list file or pasted Google / Apple Maps links (maps_transfer.py matches them to the directory).
+  function exportQuery() {
+    if (transfer.kind === 'route') return 'kind=route&id=' + encodeURIComponent(transfer.id);
+    var c = (view && view.center) || START.center;
+    return 'kind=places&lat=' + c[1].toFixed(5) + '&lng=' + c[0].toFixed(5) +
+           (mineData && mineData.city ? '&city=' + encodeURIComponent(mineData.city) : '');
+  }
+  function paintTransfer() {
+    var t = transfer, city = (mineData && mineData.city) || '';
+    var listName = t.kind === 'route' ? t.title : (city ? 'My ' + city : 'My places');
+    mineTitle.textContent = 'Google & Apple Maps';
+    mineNote.innerHTML = '';
+    mineNote.appendChild(document.createTextNode('Take '));
+    mineNote.appendChild(el('b', '', listName));
+    mineNote.appendChild(document.createTextNode(t.kind === 'route' ? ' to Google or Apple Maps.' : ' to Google or Apple Maps, or bring a list in.'));
+    mineList.innerHTML = '';
+    mineFoot.innerHTML = '';
+    var back = el('button', 'walkplan__acct-btn walkplan__acct-btn--ghost', '\u2190 Back');
+    back.type = 'button';
+    back.addEventListener('click', function () { var wasRoute = t.kind === 'route'; transfer = null; if (wasRoute) mineView = 'routes'; paintMineView(); });
+    mineFoot.appendChild(back);
+
+    // 1. Google My Maps file
+    var out = el('li', 'walkplan__mx');
+    out.appendChild(el('h3', 'walkplan__mx-h', 'Save to Google Maps in one go'));
+    var file = el('a', 'walkplan__acct-btn walkplan__mx-file', 'Download for Google My Maps');
+    file.href = '/api/maps-export?' + exportQuery() + '&format=kml';
+    file.setAttribute('download', '');
+    out.appendChild(file);
+    var how = el('p', 'walkplan__mx-hint', 'On a computer, open ');
+    var mm = el('a', '', 'Google My Maps');
+    mm.href = 'https://www.google.com/maps/d/'; mm.target = '_blank'; mm.rel = 'noopener';
+    how.appendChild(mm);
+    how.appendChild(document.createTextNode(', create a map, press Import and pick this file. It then shows in the Google Maps app under Saved \u2192 Maps.'));
+    out.appendChild(how);
+    mineList.appendChild(out);
+
+    // 2. One by one, in either app
+    var one = el('li', 'walkplan__mx');
+    one.appendChild(el('h3', 'walkplan__mx-h', 'Or save them one by one'));
+    one.appendChild(el('p', 'walkplan__mx-hint', 'Each place opens in the app: tap Save in Google Maps, or Add to Guide in Apple Maps, then come back for the next one.'));
+    var rows = el('ol', 'walkplan__mx-list');
+    rows.appendChild(el('li', 'walkplan__mx-wait', 'Loading the places\u2026'));
+    one.appendChild(rows);
+    mineList.appendChild(one);
+    fetch('/api/maps-export?' + exportQuery(), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (transfer !== t) return;
+        rows.innerHTML = '';
+        if (!d.places || !d.places.length) { rows.appendChild(el('li', 'walkplan__mx-wait', d.error || 'No places here yet.')); return; }
+        d.places.forEach(function (p, i) {
+          var li = el('li', 'walkplan__mx-row');
+          var txt = el('span', 'walkplan__mx-name', (i + 1) + '. ' + p.name);
+          li.appendChild(txt);
+          [['Google', p.google], ['Apple', p.apple]].forEach(function (pair) {
+            var a = el('a', 'walkplan__mx-go', pair[0]);
+            a.href = pair[1]; a.target = '_blank'; a.rel = 'noopener';
+            a.setAttribute('aria-label', 'Open ' + p.name + ' in ' + pair[0] + ' Maps');
+            a.addEventListener('click', function () { li.classList.add('is-done'); a.classList.add('is-done'); });
+            li.appendChild(a);
+          });
+          rows.appendChild(li);
+        });
+      })
+      .catch(function () { rows.innerHTML = ''; rows.appendChild(el('li', 'walkplan__mx-wait', 'Couldn’t load the places. Try again.')); });
+
+    if (t.kind !== 'places') return;
+    // 3. Bring a list in
+    var inn = el('li', 'walkplan__mx');
+    inn.appendChild(el('h3', 'walkplan__mx-h', 'Import a list'));
+    var h1 = el('p', 'walkplan__mx-hint', 'From Google Maps: download your lists at ');
+    var to = el('a', '', 'takeout.google.com');
+    to.href = 'https://takeout.google.com/'; to.target = '_blank'; to.rel = 'noopener';
+    h1.appendChild(to);
+    h1.appendChild(document.createTextNode(' (pick only \u201cSaved\u201d), unzip it, and choose the list\u2019s .csv file.'));
+    inn.appendChild(h1);
+    var pick = el('input', 'walkplan__mx-input');
+    pick.type = 'file'; pick.accept = '.csv,text/csv';
+    pick.setAttribute('aria-label', 'Google Maps list file (.csv)');
+    inn.appendChild(pick);
+    inn.appendChild(el('p', 'walkplan__mx-hint', 'Or paste Google Maps or Apple Maps place links, one per line (Share \u2192 Copy link in either app).'));
+    var links = el('textarea', 'walkplan__mx-input walkplan__mx-links');
+    links.rows = 3; links.placeholder = 'https://maps.app.goo.gl/\u2026';
+    links.setAttribute('aria-label', 'Google Maps or Apple Maps links');
+    inn.appendChild(links);
+    var cityIn = el('input', 'walkplan__mx-input');
+    cityIn.type = 'text'; cityIn.maxLength = 60; cityIn.value = city;
+    cityIn.placeholder = 'Which city is the list for? e.g. Paris';
+    cityIn.setAttribute('aria-label', 'City of the list');
+    inn.appendChild(cityIn);
+    var go = el('button', 'walkplan__acct-btn', 'Import to My places');
+    go.type = 'button';
+    var res = el('p', 'walkplan__mx-result');
+    res.setAttribute('role', 'status');
+    inn.appendChild(go);
+    inn.appendChild(res);
+    mineList.appendChild(inn);
+    go.addEventListener('click', function () {
+      var f = pick.files && pick.files[0];
+      if (!f && !links.value.trim()) { res.textContent = 'Pick a list file or paste some links first.'; return; }
+      if (f && f.size > 300000) { res.textContent = 'That file is too big. Try one list at a time.'; return; }
+      go.disabled = true; go.textContent = 'Importing\u2026';
+      res.textContent = 'Finding your places. A long list can take a minute.';
+      var c = (view && view.center) || START.center;
+      (f ? f.text() : Promise.resolve('')).then(function (csv) {
+        return routeApi('POST', '/api/my-places/import', { csv: csv, links: links.value, city: cityIn.value.trim(), lat: c[1], lng: c[0] });
+      }).then(function (r) {
+        go.disabled = false; go.textContent = 'Import to My places';
+        if (!r.ok) { res.textContent = (r.d && r.d.error) || 'Couldn’t import that. Try again.'; return; }
+        var d = r.d, n = (d.added || []).length, bits = [];
+        bits.push(n ? 'Added ' + n + ' place' + (n === 1 ? '' : 's') + ' to My places.' : 'No new places added.');
+        if (d.already) bits.push(d.already + ' ' + (d.already === 1 ? 'was' : 'were') + ' already saved.');
+        if ((d.missing || []).length) bits.push('Couldn’t find: ' + d.missing.slice(0, 6).join(', ') + (d.missing.length > 6 ? ' and ' + (d.missing.length - 6) + ' more' : '') + '.');
+        if (d.over) bits.push('You’ve hit today’s limit for finding new places; import the rest tomorrow.');
+        if (d.full) bits.push('My places is full. Remove some places to add more.');
+        res.textContent = bits.join(' ');
+        pick.value = ''; links.value = '';
+        if (n) {   // show the new places when they go back
+          fetch('/api/my-places?' + exportQuery().replace('kind=places&', ''), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (x) { return x.json(); }).then(function (md) { mineData = md; }).catch(function () {});
+        }
+      }, function () { go.disabled = false; go.textContent = 'Import to My places'; res.textContent = 'Couldn’t reach the server. Try again.'; });
+    });
   }
 
   // Search by city: their own cities come up as they type (and when the box is empty, all of them);
@@ -1015,6 +1154,7 @@
         mineView = 'groups';
         paintMineView();
       });
+      act('Google & Apple Maps', '', function () { transfer = { kind: 'route', id: rt.id, title: rt.title }; paintMineView(); });
       act('Edit', '', function () { building = { id: rt.id, title: rt.title, picks: rt.stops.map(function (x) { return { slug: x.slug, name: x.name }; }) }; paintMineView(); });
       act('Delete', 'is-danger', function () {
         if (!window.confirm('Delete “' + rt.title + '”?')) return;

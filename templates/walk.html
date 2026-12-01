@@ -682,6 +682,29 @@
   .walkplan .walkplan__mine-edit.is-done { background: var(--forest); color: #f6f3ec; }
   .walkplan .walkplan__mine-edit.is-done::before { display: none; }
   .walkplan .walkplan__mine-edit:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+  /* Google & Apple Maps (maps_transfer.py): a file for Google My Maps, one-by-one links, and Import */
+  .walkplan .walkplan__maps-btn { margin-top: 10px; }
+  .walkplan .walkplan__mx { list-style: none; padding: 16px 0; border-top: 1px solid var(--line); }
+  .walkplan .walkplan__mx:first-child { border-top: 0; padding-top: 4px; }
+  .walkplan .walkplan__mx-h { margin: 0 0 8px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: #8a6a3c; }
+  .walkplan .walkplan__mx-hint { margin: 8px 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-quiet); }
+  .walkplan .walkplan__mx-hint a { color: var(--forest); font-weight: 700; }
+  .walkplan a.walkplan__mx-file { text-align: center; text-decoration: none; }
+  .walkplan .walkplan__mx-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .walkplan .walkplan__mx-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .walkplan .walkplan__mx-row:first-child { border-top: 0; }
+  .walkplan .walkplan__mx-name { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .walkplan .walkplan__mx-row.is-done .walkplan__mx-name { color: var(--ink-faint); }
+  .walkplan .walkplan__mx-go { flex: 0 0 auto; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(31, 37, 34, 0.18); color: var(--ink-soft);
+    font-size: 13px; font-weight: 700; text-decoration: none; }
+  .walkplan .walkplan__mx-go.is-done { background: var(--forest-tint); border-color: transparent; color: var(--forest); }
+  .walkplan .walkplan__mx-go.is-done::before { content: "\2713 "; }
+  .walkplan .walkplan__mx-wait { padding: 8px 0; font-size: 13.5px; color: var(--ink-quiet); }
+  .walkplan .walkplan__mx-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 10px; padding: 11px 13px; border: 1px solid rgba(31, 37, 34, 0.18);
+    border-radius: 12px; background: var(--card); color: var(--ink-soft); font: inherit; font-size: 15px; }
+  .walkplan .walkplan__mx-links { resize: vertical; min-height: 70px; }
+  .walkplan .walkplan__mx-result { margin: 10px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+  .walkplan .walkplan__mx-result:empty { display: none; }
   .walkplan .walkplan__build-name, .walkplan .walkplan__build-search { background-color: var(--card); border-color: rgba(31, 37, 34, 0.14); color: var(--ink-soft); }
   .walkplan .walkplan__build-name:focus, .walkplan .walkplan__build-search:focus { border-color: var(--forest); }
   .walkplan .walkplan__build-hit { background: var(--card); }
@@ -1283,6 +1306,6 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=66" defer></script>
+<script src="/static/js/walk-planner.js?v=67" defer></script>
 <script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}
