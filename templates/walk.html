@@ -682,6 +682,10 @@
   .walkplan .walkplan__mine-edit.is-done { background: var(--forest); color: #f6f3ec; }
   .walkplan .walkplan__mine-edit.is-done::before { display: none; }
   .walkplan .walkplan__mine-edit:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
+  /* Peanut-free (the curator ate peanut-free there): a small label on walk stops and in My places */
+  .walkplan .pfmark { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin: 3px 0 2px; padding: 2px 8px 2px 4px;
+    border-radius: 999px; background: #e6efe3; color: #2f5e3a; font-size: 11.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+  .walkplan .pfmark svg { width: 15px; height: 15px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
   /* Google & Apple Maps (maps_transfer.py): a file for Google My Maps, one-by-one links, and Import */
   .walkplan .walkplan__maps-btn { margin-top: 10px; }
   .walkplan .walkplan__mx { list-style: none; padding: 16px 0; border-top: 1px solid var(--line); }
@@ -1306,6 +1310,6 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=67" defer></script>
+<script src="/static/js/walk-planner.js?v=68" defer></script>
 <script src="/static/js/pulses.js?v=8" defer></script>
 {% endblock %}

@@ -227,7 +227,7 @@ def _near(lat, lng, **params):
 
 def _stop(p):
     return {"slug": p["slug"], "name": p.get("name") or "", "category": p.get("category") or "",
-            "lat": float(p["lat"]), "lng": float(p["lng"])}
+            "lat": float(p["lat"]), "lng": float(p["lng"]), "peanut": bool(p.get("peanut"))}
 
 
 def _in_walking_order(lat, lng, stops):

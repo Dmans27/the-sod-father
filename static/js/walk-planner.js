@@ -876,6 +876,7 @@
       li.appendChild(th);
       var body = el('span', 'walkplan__mine-body');
       body.appendChild(el('span', 'walkplan__mine-name', p.name));
+      if (p.peanut) body.appendChild(peanutMark('Peanut-free'));
       var meta = el('span', 'walkplan__mine-meta', (p.category ? p.category + ' · ' : ''));
       if (p.slug) {   // our own walking navigation, from where you are to this place
         var dir = el('a', '', 'Directions');
@@ -1733,6 +1734,15 @@
     startGroupPoll();
   }
 
+  // Peanut-free: the curator ate peanut-free there (set in the directory's /admin/my-place).
+  var PEANUT_ICON = '<circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/>';
+  function peanutMark(text) {
+    var m = el('span', 'pfmark');
+    m.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + PEANUT_ICON + '</svg>';   // fixed icon, never place data
+    m.appendChild(el('span', '', text || 'Peanut-free'));
+    m.title = 'Peanut-free options: Danny ate peanut-free here';
+    return m;
+  }
   function viewListing(p) {
     mineBackFromView = true;
     setMine(false);
@@ -2078,6 +2088,7 @@
         if (!mine.category) mine.category = String(s.category || '').replace(/_/g, ' ');
         if (mine.lat === null || mine.lat === undefined) { mine.lat = Number(s.lat); mine.lng = Number(s.lng); }
         if (!mine.color && /^#[0-9a-f]{3,8}$/i.test(s.color || '')) mine.color = s.color;
+        if (s.peanut) mine.peanut = true;
       });
       legs = Array.isArray(e.data.legs) ? e.data.legs.map(Number) : null;
       post({ type: 'mansfield:route-view', view: 'full' });
@@ -2228,6 +2239,7 @@
       var leg = i ? legText(i) : 'Start here';
       body.appendChild(el('p', 'wsheet__kicker', 'Stop ' + (i + 1) + ' of ' + plan.stops.length + (leg ? ' · ' + leg : '')));
       body.appendChild(el('b', 'wsheet__name', s.name || 'Stop ' + (i + 1)));
+      if (s.peanut) body.appendChild(peanutMark('Peanut-free options'));
       if (s.rating || s.category) {
         var rate = el('div', 'wsheet__rate');
         if (s.rating) {

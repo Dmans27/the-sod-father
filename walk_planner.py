@@ -273,11 +273,23 @@ def _inside(point, polygon):
     return inside
 
 
+# A walker with a peanut allergy ("peanut-free lunch", "I'm allergic to nuts"): places to eat or drink only
+# where the curator ate peanut-free (the directory's ?peanut=1); sights and shops are unaffected. Google
+# isn't asked to fill up, since it can't vouch for that.
+_PEANUT = re.compile(r"peanut|nut[- ]?free|nut allerg|allerg\w* to (pea)?nuts|no nuts|without nuts", re.I)
+
+
+def wants_peanut_free(query):
+    return bool(_PEANUT.search(query or ""))
+
+
 def find_places(settings, lat, lng, radius, min_rating, keywords, area=None):
     base, key = directory_url(), (os.environ.get("WALK_PLAN_KEY") or "").strip()
     if not base or not key:
         raise WalkError("The walk planner isn't set up yet.")
     params = {"radius": int(radius), "limit": 40}
+    if settings.get("peanut"):
+        params["peanut"] = 1
     if settings["groups"]:
         params["groups"] = ",".join(settings["groups"])
     if keywords:
@@ -544,6 +556,9 @@ def why_lines(query, stops, settings, start_label):
 def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
     settings = understand(query, lat is not None and lng is not None, previous,
                           has_view=bool(view), has_circle=bool(circle), about=about)
+    settings["peanut"] = wants_peanut_free(query) or wants_peanut_free(str((previous or {}).get("query") or ""))
+    if settings["peanut"]:   # "peanut" isn't a word to search listings for
+        settings["keywords"] = [w for w in settings["keywords"] if not re.search(r"nut|allerg", w, re.I)]
     # Which area to search: a drawn circle always; the map view when the reader
     # means what's on screen ("food in this area") and hasn't named a place.
     area, area_kind = None, ""
@@ -591,7 +606,7 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
 
     # Too few places in the directory here (a city it doesn't cover yet): fill up from Google.
     google_used = False
-    if len([p for p in places if p["slug"] not in dropped]) + len(kept) < count:
+    if not settings["peanut"] and len([p for p in places if p["slug"] not in dropped]) + len(kept) < count:
         have = {p["slug"] for p in places}
         # Google gets the walker's own request (not the eased one): the pick prefers the best-rated anyway.
         extra, center = google_fill(settings, lat, lng, settings["radius_m"], 0, settings["keywords"], area, center)
@@ -622,6 +637,9 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
     if not stops:
         where = ("inside the area you drew" if area_kind == "circle" else "in this part of the map" if area_kind == "view"
                  else "near you" if settings["near_me"] else ("around " + (settings["place"] or settings["city"])))
+        if settings["peanut"]:
+            return {"clarify": f"I don't know any peanut-free places {where} yet. Danny adds them after eating there himself, "
+                               "so try a sights walk, or another part of town."}
         return {"clarify": f"I couldn't find matching places {where} in the directory yet. Try a different kind of place or a bigger area."}
 
     start = (lng, lat) if settings["near_me"] and not settings["place"] and lat is not None and lng is not None else None
@@ -637,7 +655,11 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
     intro, why = why_lines(query, stops, settings, start_label)
 
     note = ""
-    if len(stops) < settings["count"]:
+    if settings["peanut"]:
+        note = "Danny ate peanut-free at every place to eat on this walk. Always tell staff about your allergy."
+        if len(stops) < settings["count"]:
+            note = "Only a few peanut-free places so far, so the walk is shorter. " + note
+    elif len(stops) < settings["count"]:
         inside = {"circle": " inside the area you drew", "view": " in this part of the map"}.get(area_kind, "" if google_used else " in the directory")
         note = f"I only found {len(stops)} that fit{inside}, so the walk is shorter."
     elif "rating" in eased:
@@ -650,6 +672,7 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
     return {
         "title": title,
         "area": area_kind,
+        "peanut": settings["peanut"],
         "intro": intro or settings["reply"],
         "note": note,
         "start": [start[0], start[1]] if start else None,
@@ -658,6 +681,7 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
             "group": s.get("group") or "other", "color": GROUP_COLORS.get(s.get("group"), "#2f9e7e"),
             "lat": s["lat"], "lng": s["lng"], "rating": s.get("rating"), "ratingCount": s.get("ratingCount"),
             "address": s.get("address") or "", "why": why[i] if i < len(why) else "",
+            "peanut": bool(s.get("peanut")),
         } for i, s in enumerate(stops)],
         "key": "walk:" + hashlib.sha1(slugs.encode()).hexdigest()[:16],
         "map": directory_url() + "/embed/route-map?" + urlencode({"s": slugs, "t": title, "style": "mansfield", "mode": "story"}),
@@ -1409,7 +1433,7 @@ def api_walk_idea(key):
     slugs = ",".join(s["slug"] for s in stops)
     return jsonify(ok=True, walk={
         "tag": "Walk near you", "title": idea["title"], "blurb": idea["line"], "walked": 0,
-        "stops": [{"slug": s["slug"], "name": s["name"]} for s in stops],
+        "stops": [{"slug": s["slug"], "name": s["name"], "peanut": bool(s.get("peanut"))} for s in stops],
         "s": slugs,
         "map": directory_url() + "/embed/route-map?" + urlencode({"s": slugs, "t": idea["title"], "style": "mansfield", "mode": "story"}),
         "link": "/walk?" + urlencode({"s": slugs, "t": idea["title"]}),

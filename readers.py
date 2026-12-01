@@ -775,11 +775,35 @@ def my_places(reader_id, lat, lng, city=None, q=None):
         shown = max(counts, key=counts.get)
     near = [r for r in rows if r["city"] == shown]
     near.sort(key=lambda r: (r["pos"] is None, r["pos"] if r["pos"] is not None else 0, r["created_at"]))
+    peanut = _peanut_slugs([_listing_slug(r["listing_url"]) for r in near])
     return [{
         "key": r["place_key"], "name": r["name"], "category": r["category"], "address": r["address"],
         "photo": r["photo_url"], "slug": _listing_slug(r["listing_url"]), "lat": r["lat"], "lng": r["lng"],
+        "peanut": _listing_slug(r["listing_url"]) in peanut,
         "directions": f"https://www.google.com/maps/dir/?api=1&destination={r['lat']},{r['lng']}&travelmode=walking",
     } for r in near], shown, cities, None
+
+
+_peanut_cache = {}   # slug -> (expires, peanut-free?)
+
+
+def _peanut_slugs(slugs):
+    """The directory listings among these that have the peanut-free badge (the curator ate peanut-free
+    there), asked from the directory and remembered for 10 minutes. Never raises: unknown means no badge."""
+    now = time.time()
+    want = [s for s in dict.fromkeys(slugs) if s and not (_peanut_cache.get(s, (0,))[0] > now)]
+    if want:
+        try:
+            from community import _directory_places
+            for i in range(0, len(want), 25):
+                found = _directory_places(want[i:i + 25])
+                for slug in want[i:i + 25]:
+                    _peanut_cache[slug] = (now + 600, bool((found.get(slug) or {}).get("peanut")))
+        except Exception as exc:  # noqa: BLE001 -- the directory is down: no badges this time
+            print("readers: peanut lookup failed:", exc)
+        if len(_peanut_cache) > 5000:
+            _peanut_cache.clear()
+    return {s for s in slugs if s and _peanut_cache.get(s, (0, False))[1]}
 
 
 def _map_point():

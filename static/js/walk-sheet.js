@@ -69,6 +69,12 @@
       box.className = 'wpop__stop';
       var b = document.createElement('b'); b.textContent = s.name || '';
       box.appendChild(b);
+      if (s.peanut) {   // the curator ate peanut-free here
+        var pf = document.createElement('em');
+        pf.className = 'pfmark';
+        pf.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.3"/><g transform="rotate(45 12 12) translate(12 12) scale(0.68) translate(-12 -12)" stroke-width="2.79"><path d="M9.89 12A4.7 4.7 0 1 1 14.11 12A4.7 4.7 0 1 1 9.89 12Z"/><path d="M10.3 6.2l3.4 1.6M10.3 8.4l3.4 1.6M10.3 14l3.4 1.6M10.3 16.2l3.4 1.6" stroke-width="1.06"/></g><path d="M4.8 4.8l14.4 14.4"/></svg>Peanut-free';
+        box.appendChild(pf);
+      }
       var info = extra && extra[i];
       var fp = window.MansfieldFootprints, walkers = fp && s.slug ? fp.badgeEl(s.slug) : null;   // "4.6 · 3 walkers"
       if ((info && info.category) || walkers) {
