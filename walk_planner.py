@@ -192,6 +192,7 @@ Return JSON only, with exactly these keys:
  "drop": [stop numbers from the previous walk to remove]}
 
 Rules:
+- If they name a dish, food or cuisine ("a doner", "ramen", "pizza", "Thai food"), put it in keywords exactly as they wrote it, with groups ["food"] plus any other kinds they ask for. "I'm hungry" with nothing named -> groups ["food"], no keywords.
 - "highly rated", "top rated", "best", "great" -> min_rating 4.5; "good", "well rated" -> 4.2; otherwise 0.
 - Use the number of stops they ask for. With none given, use 3 for one kind of place and 4 or 5 for a mixed walk or crawl.
 - "near me", "nearby", "close to me", "where I am" -> near_me true.
@@ -332,6 +333,9 @@ def find_places(settings, lat, lng, radius, min_rating, keywords, area=None):
     except ValueError:
         data = {}
     center = data.get("center") if isinstance(data.get("center"), list) else None
+    # A dish ("doner"): the directory only sent places that serve it, and the walk must not drop it to fill up.
+    if keywords and isinstance(data.get("dish"), dict):
+        settings["dish"] = {"label": _text(data["dish"].get("label"), 40), "query": _text(data["dish"].get("query"), 60)}
     places = [p for p in (data.get("places") or []) if isinstance(p, dict) and SLUG.match(str(p.get("slug") or ""))]
     if area and area.get("polygon"):   # only what's inside the shape the reader drew
         places = [p for p in places if _inside((float(p["lng"]), float(p["lat"])), area["polygon"])]
@@ -406,7 +410,11 @@ def google_fill(settings, lat, lng, radius, min_rating, keywords, area, center):
             where = " near " + settings["place"] + (", " + settings["city"] if settings["city"] else "")
         elif settings["city"] and clat is None:
             where = " in " + settings["city"]
-    if keywords:
+    if settings.get("dish"):
+        # The dish on its own (Google then looks for e.g. kebab shops only), plus any other kinds asked for ("and a bar").
+        searches = [(" ".join(keywords) if keywords else settings["dish"]["query"], [])]
+        searches += [(GOOGLE_WORDS.get(g, "places"), [g]) for g in settings["groups"] if g != "food"][:2]
+    elif keywords:
         searches = [(" ".join(keywords), list(settings["groups"]))]
     elif settings["groups"]:
         searches = [(GOOGLE_WORDS.get(g, "places"), [g]) for g in settings["groups"][:3]]
@@ -595,7 +603,7 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
         usable = [p for p in places if p["slug"] not in dropped]
         if len(usable) + len(kept) >= count:
             break
-        if keywords:
+        if keywords and not settings.get("dish"):     # never trade "doner" for any restaurant
             keywords, eased = [], eased + ["words"]
         elif min_rating > 3.9:
             min_rating, eased = round(min_rating - 0.3, 1), eased + ["rating"]
@@ -640,6 +648,9 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
         if settings["peanut"]:
             return {"clarify": f"I don't know any peanut-free places {where} yet. Places are added after Danny or a walker "
                                "ate there peanut-free, so try a sights walk, or another part of town."}
+        if settings.get("dish"):
+            return {"clarify": f"I couldn't find anywhere for {settings['dish']['label']} {where}. "
+                               "Try a bigger area, or ask for something else to eat."}
         return {"clarify": f"I couldn't find matching places {where} in the directory yet. Try a different kind of place or a bigger area."}
 
     start = (lng, lat) if settings["near_me"] and not settings["place"] and lat is not None and lng is not None else None
@@ -662,7 +673,10 @@ def plan_walk(query, lat, lng, previous, view=None, circle=None, about=""):
             note = "Only a few peanut-free places so far, so the walk is shorter. " + note
     elif len(stops) < settings["count"]:
         inside = {"circle": " inside the area you drew", "view": " in this part of the map"}.get(area_kind, "" if google_used else " in the directory")
-        note = f"I only found {len(stops)} that fit{inside}, so the walk is shorter."
+        if settings.get("dish"):
+            note = f"I only found {len(stops)} for {settings['dish']['label']}{inside}, so the walk is shorter."
+        else:
+            note = f"I only found {len(stops)} that fit{inside}, so the walk is shorter."
     elif "rating" in eased:
         note = "Not enough places had the top ratings, so I included a few rated a little lower."
     elif "distance" in eased:
