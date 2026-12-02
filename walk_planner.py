@@ -335,7 +335,8 @@ def find_places(settings, lat, lng, radius, min_rating, keywords, area=None):
     center = data.get("center") if isinstance(data.get("center"), list) else None
     # A dish ("doner"): the directory only sent places that serve it, and the walk must not drop it to fill up.
     if keywords and isinstance(data.get("dish"), dict):
-        settings["dish"] = {"label": _text(data["dish"].get("label"), 40), "query": _text(data["dish"].get("query"), 60)}
+        settings["dish"] = {"label": _text(data["dish"].get("label"), 40), "query": _text(data["dish"].get("query"), 60),
+                            "groups": [g for g in (data["dish"].get("groups") or ["food"]) if g in GROUPS]}
     places = [p for p in (data.get("places") or []) if isinstance(p, dict) and SLUG.match(str(p.get("slug") or ""))]
     if area and area.get("polygon"):   # only what's inside the shape the reader drew
         places = [p for p in places if _inside((float(p["lng"]), float(p["lat"])), area["polygon"])]
@@ -413,7 +414,8 @@ def google_fill(settings, lat, lng, radius, min_rating, keywords, area, center):
     if settings.get("dish"):
         # The dish on its own (Google then looks for e.g. kebab shops only), plus any other kinds asked for ("and a bar").
         searches = [(" ".join(keywords) if keywords else settings["dish"]["query"], [])]
-        searches += [(GOOGLE_WORDS.get(g, "places"), [g]) for g in settings["groups"] if g != "food"][:2]
+        same = settings["dish"].get("groups") or ["food"]        # wine already covers wine bars and bars
+        searches += [(GOOGLE_WORDS.get(g, "places"), [g]) for g in settings["groups"] if g != "food" and g not in same][:2]
     elif keywords:
         searches = [(" ".join(keywords), list(settings["groups"]))]
     elif settings["groups"]:
