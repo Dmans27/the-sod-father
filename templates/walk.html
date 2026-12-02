@@ -111,9 +111,19 @@
   .walkplan__mine-foot .walkplan__acct-btn svg { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .walkplan__mine-tabs { display: flex; gap: 4px; margin: 0 0 14px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
   .walkplan__mine-tabs[hidden] { display: none; }
+  /* Account tab: the account list in place of the places/routes views */
+  .walkplan__mine-acct[hidden] { display: none; }
+  .walkplan__mine-acct { display: flex; flex-direction: column; flex: 1 0 auto; padding-top: 4px; }
+  .walkplan__mine.is-acct .walkplan__mine-search, .walkplan__mine.is-acct .walkplan__mine-note, .walkplan__mine.is-acct .walkplan__mine-list,
+  .walkplan__mine.is-acct .walkplan__mine-map, .walkplan__mine.is-acct .walkplan__mine-foot { display: none !important; }
+  .walkplan__mine-tabs button { position: relative; }
+  .walkplan__tab-dot { top: 6px; right: 7px; width: 8px; height: 8px; }
+  .walkplan__pull-dot { top: 8px; right: 6px; width: 10px; height: 10px; }
+  .walkplan .walkplan__tab-dot, .walkplan .walkplan__pull-dot { box-shadow: 0 0 0 2px #faf8f3; }
   .walkplan__mine-tabs button { flex: 1; padding: 9px 10px; border: 0; border-radius: 999px; background: none; color: rgba(255, 255, 255, 0.75);
     font: 800 14px var(--font-sans); cursor: pointer; }
   .walkplan__mine-tabs button[aria-selected="true"] { background: #fff; color: #15171a; }
+  @media (max-width: 420px) { .walkplan__mine-tabs button { padding: 9px 4px; font-size: 13px; white-space: nowrap; } }   /* four tabs on a phone */
   .walkplan__mine-foot .walkplan__acct-btn[disabled] { opacity: 0.4; cursor: default; }
   /* My routes */
   .walkplan__route { padding: 14px 0; border-top: 0.5px solid rgba(255, 255, 255, 0.1); }
@@ -950,6 +960,7 @@
   <button type="button" class="walkplan__pull walkplan__pull--right" id="walkplan-mine-pull" aria-controls="walkplan-mine" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
     <span class="walkplan__pull-label">Saved</span>
+    {% if friend_requests %}<span class="walkplan__me-dot walkplan__pull-dot" aria-hidden="true"></span>{% endif %}
   </button>
   <aside class="walkplan__mine" id="walkplan-mine" aria-label="Saved" aria-hidden="true">
     <div class="walkplan__drawer-head">
@@ -960,6 +971,7 @@
       <button type="button" role="tab" data-mine-view="places" aria-selected="true">Places</button>
       <button type="button" role="tab" data-mine-view="routes" aria-selected="false">My routes</button>
       <button type="button" role="tab" data-mine-view="groups" aria-selected="false">Friends</button>
+      <button type="button" role="tab" data-mine-view="account" aria-selected="false">Account{% if friend_requests %}<span class="walkplan__me-dot walkplan__tab-dot" aria-hidden="true"></span>{% endif %}</button>
     </div>
     {# Saved places by city (readers.my_places): search a city name; their cities are suggested as they type #}
     <div class="walkplan__mine-search" id="walkplan-mine-search" hidden>
@@ -974,46 +986,42 @@
     <div class="walkplan__mine-map" id="walkplan-mine-map" hidden></div>
     <ol class="walkplan__mine-list" id="walkplan-mine-stops"></ol>
     <div class="walkplan__mine-foot" id="walkplan-mine-foot"></div>
-  </aside>
-
-  {# Account panel: slides in from the right. Phones: the whole screen; iPad: half of it. #}
-  <div class="walkplan__acct-back" id="walkplan-acct-back"></div>
-  <aside class="walkplan__acct" id="walkplan-acct" aria-label="Your account" aria-hidden="true">
-    <div class="walkplan__acct-head">
-      <span class="walkplan__acct-avatar{% if reader %} is-in{% endif %}" aria-hidden="true">{% if reader %}{{ (reader.display_name or '?')[:1] | upper }}{% else %}<svg viewBox="0 0 24 24"><use href="#i-user"/></svg>{% endif %}</span>
-      <div class="walkplan__acct-who">
+    {# Account: a tab in Saved (it used to be its own panel from a button in the top pill).
+       walk-planner.js shows it when the Account tab is picked. #}
+    <section class="walkplan__mine-acct" id="walkplan-mine-acct" aria-label="Your account" hidden>
+      <div class="walkplan__acct-head">
+        <span class="walkplan__acct-avatar{% if reader %} is-in{% endif %}" aria-hidden="true">{% if reader %}{{ (reader.display_name or '?')[:1] | upper }}{% else %}<svg viewBox="0 0 24 24"><use href="#i-user"/></svg>{% endif %}</span>
+        <div class="walkplan__acct-who">
+          {% if reader %}
+            <p class="walkplan__acct-name">{{ reader.display_name }}</p>
+            <p class="walkplan__acct-sub">Signed in</p>
+          {% else %}
+            <p class="walkplan__acct-name">Welcome</p>
+            <p class="walkplan__acct-sub">Sign in to save walks and pick up where you left off.</p>
+          {% endif %}
+        </div>
+      </div>
+      <nav class="walkplan__acct-list">
+        <a href="{{ '/account/profile' if reader else '/account/login?next=/account/profile' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg><span>Profile &amp; settings</span></a>
+        <a href="{{ '/account/friends' if reader else '/account/login?next=/account/friends' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg><span>Friends{% if friend_requests %} <em class="walkplan__acct-badge">{{ friend_requests }}</em>{% endif %}</span></a>
+        <button type="button" data-invite="{{ my_handle() }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>Invite friends</span></button>
+        <a href="/newsletter"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mail"/></svg><span>Join Newsletter</span></a>
+      </nav>
+      <div class="walkplan__acct-foot">
         {% if reader %}
-          <p class="walkplan__acct-name">{{ reader.display_name }}</p>
-          <p class="walkplan__acct-sub">Signed in</p>
+          <form method="post" action="/account/logout">
+            <input type="hidden" name="csrf" value="{{ csrf_token }}">
+            <input type="hidden" name="next" value="/walk">
+            <button type="submit" class="walkplan__acct-btn walkplan__acct-btn--out">Sign out</button>
+          </form>
         {% else %}
-          <p class="walkplan__acct-name">Welcome</p>
-          <p class="walkplan__acct-sub">Sign in to save walks and pick up where you left off.</p>
+          <a class="walkplan__acct-btn" href="/account/login?next=/walk">Sign in</a>
+          <a class="walkplan__acct-btn walkplan__acct-btn--ghost" href="/account/signup?next=/walk">Create an account</a>
         {% endif %}
       </div>
-      <button type="button" class="walkplan__acct-close" aria-label="Close">&times;</button>
-    </div>
-    <nav class="walkplan__acct-list">
-      <a href="{{ '/account' if reader else '/account/login?next=/account' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-save"/></svg><span>Saved walks &amp; stories</span></a>
-      <a href="{{ '/account/profile' if reader else '/account/login?next=/account/profile' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg><span>Profile &amp; settings</span></a>
-      <a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-stories"/></svg><span>Stories</span></a>
-      {% if reader %}<a href="/u/{{ my_handle() }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-map"/></svg><span>Your walks &amp; cities</span></a>{% endif %}
-      <a href="{{ '/account/friends' if reader else '/account/login?next=/account/friends' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg><span>Friends{% if friend_requests %} <em class="walkplan__acct-badge">{{ friend_requests }}</em>{% endif %}</span></a>
-      <button type="button" data-invite="{{ my_handle() }}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"/></svg><span>Invite friends</span></button>
-      <a href="/newsletter"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-mail"/></svg><span>Join Newsletter</span></a>
-    </nav>
-    <div class="walkplan__acct-foot">
-      {% if reader %}
-        <form method="post" action="/account/logout">
-          <input type="hidden" name="csrf" value="{{ csrf_token }}">
-          <input type="hidden" name="next" value="/walk">
-          <button type="submit" class="walkplan__acct-btn walkplan__acct-btn--out">Sign out</button>
-        </form>
-      {% else %}
-        <a class="walkplan__acct-btn" href="/account/login?next=/walk">Sign in</a>
-        <a class="walkplan__acct-btn walkplan__acct-btn--ghost" href="/account/signup?next=/walk">Create an account</a>
-      {% endif %}
-    </div>
+    </section>
   </aside>
+
 
   {# Welcome card: only on someone's very first visit (static/js/walk-planner.js remembers it on this device). #}
   {# First visit (and straight after sign-up, ?hello=1): a short tour of hint bubbles, one per feature
@@ -1046,7 +1054,7 @@
       <li><b>Ask</b> for a walk below, typed or spoken: “3 cozy cafés near me”.</li>
       <li><b>Draw area</b> to circle the exact part of town you want.</li>
       <li>Tap the map once to show <b>News</b> on the left (ideas, walks to try, good reads) and <b>Saved</b> on the right (your places).</li>
-      <li>Tap your account button (top right) for <b>Stories</b>, saved walks and settings.</li>
+      <li>Your account, friends and settings are in <b>Saved</b> too, under <b>Account</b>.</li>
     </ol>
     {% endif %}
     <button type="button" class="walkplan__got-it">{{ 'See our favourites' if hotel else 'Got it' }}</button>
@@ -1203,7 +1211,7 @@
   </aside>
 
   <div class="walkplan__tools">
-    {# One pill at the top: draw an area (pencil), post a video to the map (+, static/js/pulses.js), your account.
+    {# One pill at the top: draw an area (pencil). (Pulses' + and the account button were removed: the account is a tab in Saved.)
        On a fresh map it sits centred at the very top; with a walk or a drawn area it rides in this row below the map's label. #}
     {# With a walk on the map, the pill tucks into the left edge: a small tab with an arrow pulls it out
        as a vertical drawer (draw, post, account). On a fresh map it shows as usual.
@@ -1213,18 +1221,9 @@
       <button type="button" class="walkplan__bar-btn" id="walkplan-draw" aria-pressed="false" title="Draw an area">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.8 6.8l3.4 3.4"/><path d="M4 20l4.6-1.2"/></svg><span class="walkplan__vh">Draw area</span>
       </button>
-      <button type="button" class="walkplan__bar-plus" id="walkplan-cam" aria-label="Post a video to the map" title="Post a video">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      </button>
-      <button type="button" class="walkplan__me-btn{% if reader %} is-in{% endif %}" aria-controls="walkplan-acct" aria-expanded="false"
-              aria-label="{{ 'Account: ' ~ reader.display_name if reader else 'Sign in' }}">
-        {% if reader %}{{ (reader.display_name or '?')[:1] | upper }}{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>{% endif %}
-        {% if friend_requests %}<span class="walkplan__me-dot" aria-hidden="true"></span>{% endif %}
-      </button>
     </div>
-    <button type="button" class="walkplan__more" id="walkplan-more" aria-controls="walkplan-me" aria-expanded="false" aria-label="Show draw, post a video and account">
+    <button type="button" class="walkplan__more" id="walkplan-more" aria-controls="walkplan-me" aria-expanded="false" aria-label="Show Draw area">
       <span class="walkplan__grab" aria-hidden="true"></span>
-      {% if friend_requests %}<span class="walkplan__me-dot" aria-hidden="true"></span>{% endif %}
     </button>
     </div>
     <button type="button" class="walkplan__tool" id="walkplan-clear" hidden>
@@ -1312,6 +1311,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=69" defer></script>
-<script src="/static/js/pulses.js?v=8" defer></script>
+<script src="/static/js/walk-planner.js?v=70" defer></script>
 {% endblock %}

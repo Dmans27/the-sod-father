@@ -58,7 +58,7 @@
   var mainBar = sheet ? sheet.querySelector('.wsheet__actions:not(.wsheet__actions--edit)') : null;
   var drawBtn = document.getElementById('walkplan-draw');
   var clearBtn = document.getElementById('walkplan-clear');
-  // With a walk on the map, Draw / Post / Account tuck behind one "more" button (a small pop-out).
+  // With a walk on the map, Draw area tucks behind one "more" button (a small pop-out).
   var moreBtn = document.getElementById('walkplan-more');
   function setTools(open) {
     root.classList.toggle('tools-open', !!open);
@@ -657,20 +657,15 @@
   var coach = document.getElementById('walkplan-coach');
   var tips = [], tipAt = 0, tip = null, tabsByCoach = false, coachHello = false, coachTimer = null;
   function coachTips() {
-    var me = root.querySelector('.walkplan__me-btn'), signedIn = me && me.classList.contains('is-in');
     return [
       { el: drawBtn, side: 'below', h: 'Draw an area',
         t: 'Circle any part of the map with your finger. We’ll pick the best stops inside it.' },
       { el: document.getElementById('walkplan-ask'), side: 'above', h: 'Or just ask',
         t: 'Type it or tap the mic: “3 cozy cafés near me”, “a rainy-day walk”.' },
-      { el: document.getElementById('walkplan-mine-pull'), side: 'left', tabs: true, h: 'Your saved places',
-        t: 'Tap the bookmark on any stop and it lands here. Build your own routes from them and share them.' },
+      { el: document.getElementById('walkplan-mine-pull'), side: 'left', tabs: true, h: 'Your places and account',
+        t: 'Tap the bookmark on any stop and it lands here. Build routes, plan with friends, and find your account and settings.' },
       { el: document.getElementById('walkplan-pull'), side: 'right', tabs: true, h: 'News for your city',
         t: 'Ideas, walks to try this week and good reads. Tap the map any time to bring these tabs back.' },
-      { el: document.getElementById('walkplan-cam'), side: 'below', h: 'Post a video',
-        t: 'Share a short clip of a great spot. It goes on the map for other walkers to find.' },
-      { el: me, side: 'below', h: signedIn ? 'Your account' : 'Sign in or join',
-        t: signedIn ? 'Your stories, saved walks, friends and settings.' : 'Make an account to keep your walks, add friends and post.' }
     ].filter(function (x) { return x.el; });
   }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -763,7 +758,8 @@
   var mineFoot = document.getElementById('walkplan-mine-foot');
   var mineTitle = document.getElementById('walkplan-mine-title');
   var mineData = null, mineSaveTimer = null;
-  var mineView = 'places';   // 'places' (the ranking) or 'routes' (routes they built)
+  var mineView = 'places';   // 'places' (the ranking), 'routes' (routes they built), 'groups' (friends' maps) or 'account'
+  var mineAcct = document.getElementById('walkplan-mine-acct');
   var myRoutes = null;       // [{id, title, stops: [{slug, name}]}] once loaded
   var building = null;       // the route being built or edited: {id, title, picks: [{slug, name}]}
   var mineTabs = document.getElementById('walkplan-mine-tabs');
@@ -807,6 +803,10 @@
     if (mineSugg) mineSugg.hidden = true;
     if (mineStops) mineStops.innerHTML = '';
     if (!building && !group) miniHide();
+    var acctOn = mineView === 'account' && !(transfer || building || groupNew || group);
+    mine.classList.toggle('is-acct', acctOn);
+    if (mineAcct) mineAcct.hidden = !acctOn;
+    if (acctOn) { mineTitle.textContent = 'Account'; return; }
     if (transfer) paintTransfer();
     else if (building) paintBuilder();
     else if (groupNew) paintGroupNew();
@@ -1810,33 +1810,21 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMine(false); });
   }
 
-  // ── Account panel (top-right button) ─────────────────────────────────
-  // Slides in from the right: the whole screen on phones, half of it on iPad.
-  var acct = document.getElementById('walkplan-acct');
-  if (acct) {
-    var meBtn = document.querySelector('.walkplan__me-btn');
-    var setAcct = function (open) {
-      root.classList.toggle('acct-open', open);
-      acct.setAttribute('aria-hidden', open ? 'false' : 'true');
-      meBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (open) { setDrawer(false); setMine(false); }
-    };
-    meBtn.addEventListener('click', function () { setAcct(true); });
-    acct.querySelector('.walkplan__acct-close').addEventListener('click', function () { setAcct(false); });
-    document.getElementById('walkplan-acct-back').addEventListener('click', function () { setAcct(false); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setAcct(false); });
-    // Invite friends: the phone's share sheet with your invite page (/u/<handle>, friends.py)
-    // when you're signed in, or a link to the walk map when you're not.
-    acct.querySelector('[data-invite]').addEventListener('click', function () {
+  // ── Account (a tab in Saved; it used to be a panel behind a button in the top pill) ──
+  // Invite friends: the phone's share sheet with your invite page (/u/<handle>, friends.py)
+  // when you're signed in, or a link to the walk map when you're not.
+  var inviteBtn = document.querySelector('#walkplan-mine-acct [data-invite]');
+  if (inviteBtn) {
+    inviteBtn.addEventListener('click', function () {
       var handle = this.getAttribute('data-invite') || '';
       var url = window.location.origin + (handle ? '/u/' + encodeURIComponent(handle) : '/walk');
       var text = handle ? 'Add me on LocalLane and let’s plan a walk together' : 'Plan walks around Vienna with me on LocalLane';
       if (window.MansfieldNative && window.MansfieldNative.share && window.MansfieldNative.share(url, text)) return;
       if (navigator.share) { navigator.share({ title: text, text: text, url: url }).catch(function () {}); return; }
       try {
-        navigator.clipboard.writeText(text + ' ' + url).then(function () { setAcct(false); say('Invite link copied. Paste it to a friend.', false); },
-                                                            function () { setAcct(false); say(url, false, true); });
-      } catch (e) { setAcct(false); say(url, false, true); }
+        navigator.clipboard.writeText(text + ' ' + url).then(function () { say('Invite link copied. Paste it to a friend.', false); },
+                                                            function () { say(url, false, true); });
+      } catch (e) { say(url, false, true); }
     });
   }
 
