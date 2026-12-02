@@ -1383,7 +1383,8 @@
   var groupMaps = null;      // [{id, title, rev, owner, members, stops}] once loaded
   var group = null;          // the open map
   var groupNew = null;       // the "start a map" form: {title, picks: [handles], stops: [{slug, name}]}
-  var groupFriends = null;   // your friends (for picking who's coming), once loaded
+  var groupFriends = null;   // your friends (for picking who's coming, and the circles on the Friends tab), once loaded
+  var groupIncoming = 0;     // friend requests waiting for you
   var groupPicker = false;   // the open map's "add friends" list is showing
   var groupPoll = null;
   var AV_COLORS = ['#9fe0bd', '#f6c89f', '#b9c8f7', '#f3b2c4', '#c9e59b', '#f1dd8c', '#a9e1e8', '#d6bff2'];
@@ -1392,6 +1393,12 @@
     for (var i = 0; i < h.length; i++) n = (n * 31 + h.charCodeAt(i)) >>> 0;
     var a = el('span', 'walkplan__gm-av' + (cls ? ' ' + cls : ''), p.initial || '?');
     a.style.background = AV_COLORS[n % AV_COLORS.length];
+    if (p.avatar && /^(https:\/\/|\/)/.test(p.avatar)) {   // a profile photo, when people have one: initials stay underneath until it loads
+      var img = el('img', 'walkplan__gm-photo');
+      img.src = p.avatar; img.alt = ''; img.loading = 'lazy';
+      img.addEventListener('error', function () { img.remove(); });
+      a.appendChild(img);
+    }
     return a;
   }
   function firstName(p) { return p.me ? 'You' : String(p.name || '').split(' ')[0]; }
@@ -1404,7 +1411,7 @@
     if (groupFriends) { then(); return; }
     fetch('/api/friends', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
-      .then(function (d) { groupFriends = (d && d.friends) || []; then(); })
+      .then(function (d) { groupFriends = (d && d.friends) || []; groupIncoming = ((d && d.incoming) || []).length; then(); })
       .catch(function () { groupFriends = []; then(); });
   }
   function signInFirst(text) {
@@ -1479,6 +1486,35 @@
       return;
     }
     mineNote.innerHTML = groupMaps.length ? '' : 'Plan an outing <b>together</b>: start a map, add friends, and everyone can add, remove and reorder stops.';
+    // Your friends: a circle each (photo or initial) with their name. Tap one to start a map with them.
+    var frLi = el('li', 'walkplan__fr');
+    var frHead = el('p', 'walkplan__gm-label', 'Your friends');
+    frLi.appendChild(frHead);
+    var grid = el('div', 'walkplan__fr-grid');
+    frLi.appendChild(grid);
+    mineList.appendChild(frLi);
+    function addTile(label, sub, href, onClick) {
+      var t = el(href ? 'a' : 'button', 'walkplan__fr-tile is-add');
+      if (href) t.href = href; else { t.type = 'button'; t.addEventListener('click', onClick); }
+      t.appendChild(el('span', 'walkplan__gm-av walkplan__fr-plus', label));
+      t.appendChild(el('span', 'walkplan__fr-name', sub));
+      return t;
+    }
+    loadFriends(function () {
+      if (mineView !== 'groups' || group || groupNew || building) return;
+      grid.innerHTML = '';
+      if (groupIncoming) frHead.appendChild(el('a', 'walkplan__fr-req', groupIncoming + ' request' + (groupIncoming === 1 ? '' : 's'))).href = '/account/friends';
+      groupFriends.forEach(function (p) {
+        var t = el('button', 'walkplan__fr-tile');
+        t.type = 'button';
+        t.setAttribute('aria-label', 'Plan with ' + p.name);
+        t.appendChild(avatar(p, 'walkplan__fr-av'));
+        t.appendChild(el('span', 'walkplan__fr-name', p.name));
+        t.addEventListener('click', function () { groupNew = { title: '', picks: [p.handle], stops: [] }; paintMineView(); });
+        grid.appendChild(t);
+      });
+      grid.appendChild(addTile('+', groupFriends.length ? 'Add' : 'Find friends', '/account/friends'));
+    });
     groupMaps.forEach(function (g) {
       var li = el('li', 'walkplan__route');
       li.appendChild(el('p', 'walkplan__route-title', g.title));
@@ -1805,7 +1841,7 @@
       b.addEventListener('click', function () { setDrawer(false); mineView = 'routes'; setMine(true); });
     });
     if (mineTabs) Array.prototype.forEach.call(mineTabs.querySelectorAll('[data-mine-view]'), function (b) {
-      b.addEventListener('click', function () { mineView = b.getAttribute('data-mine-view'); if (mineView === 'groups') groupMaps = null; paintMineView(); });
+      b.addEventListener('click', function () { mineView = b.getAttribute('data-mine-view'); if (mineView === 'groups') { groupMaps = null; groupFriends = null; } paintMineView(); });
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMine(false); });
   }

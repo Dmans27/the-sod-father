@@ -146,6 +146,19 @@
   .walkplan__gm-stack .walkplan__gm-av { box-shadow: 0 0 0 2px #15171a; }
   .walkplan__gm-stack .walkplan__gm-av + .walkplan__gm-av { margin-left: -7px; }
   .walkplan__gm-pick { margin: 0 0 12px; }
+  /* Friends tab: your friends as circles with their names */
+  .walkplan__fr { margin: 0 0 18px; }
+  .walkplan__fr .walkplan__gm-label { display: flex; align-items: center; gap: 10px; }
+  .walkplan__fr-req { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: #e5484d; color: #fff; font-size: 11.5px; letter-spacing: 0; text-transform: none; text-decoration: none; }
+  .walkplan__fr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 6px; }
+  .walkplan__fr-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; background: none;
+    color: inherit; font: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .walkplan__fr-tile:active .walkplan__gm-av { transform: scale(0.95); }
+  .walkplan__gm-av.walkplan__fr-av, .walkplan__fr-plus { position: relative; width: 60px; height: 60px; font-size: 22px; overflow: hidden; transition: transform 0.15s; }
+  .walkplan__gm-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+  .walkplan__fr-plus { background: none; border: 1.5px dashed currentColor; color: #9cc77f; font-weight: 600; font-size: 26px; box-sizing: border-box; }
+  .walkplan__fr-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px var(--font-sans); }
+  .walkplan .walkplan__fr-plus { color: var(--forest); }
   .walkplan__gm-label { margin: 0 0 8px; font: 800 12px var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6); }
   .walkplan__gm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .walkplan__gm-more { margin-top: 10px; padding-top: 10px; border-top: 0.5px solid rgba(255, 255, 255, 0.12); }
@@ -1311,5 +1324,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=70" defer></script>
+<script src="/static/js/walk-planner.js?v=71" defer></script>
 {% endblock %}
