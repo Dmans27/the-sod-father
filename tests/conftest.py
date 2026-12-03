@@ -1,15 +1,21 @@
-"""Test setup for the walk planner (walk_planner.py).
+"""Test setup for the-sod-father.
 
-The planner talks to the directory app over HTTP and to OpenAI. Here both are fakes:
-a small in-memory "directory" answers /embed/places-near, /embed/google-places and
-/embed/places-import, and the AI's reading of the request is given by each test.
-No database, no keys, no network.
+Two kinds of tests share this file:
+  * the walk planner (test_walk_planner.py): the directory app and OpenAI are fakes;
+  * the site itself (test_saved_places.py, test_my_routes.py, test_friends.py, test_group_maps.py,
+    test_accounts.py): the real app with a throwaway SQLite database made fresh for each run.
+
+Nothing here can reach your real data: DATABASE_URL is always replaced by a temporary file
+(even if your Terminal has the Render one set), every outside web request fails at once,
+and phone notifications are switched off.
 
 Run from the the-sod-father folder:   python -m pytest
 """
 import importlib
+import itertools
 import os
 import sys
+import tempfile
 import types
 from urllib.parse import parse_qs, urlsplit
 
@@ -17,7 +23,16 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-os.environ.setdefault("WALK_PLAN_KEY", "test-walk-key")
+
+# Forced (not setdefault): these must never be the real values while tests run.
+_DB_FILE = os.path.join(tempfile.mkdtemp(prefix="sodfather-tests-"), "test.db")
+os.environ["DATABASE_URL"] = "sqlite:///" + _DB_FILE
+os.environ["WALK_PLAN_KEY"] = "test-walk-key"
+os.environ["DIRECTORY_URL"] = "http://directory.test"
+os.environ["REQUIRE_VERIFIED_EMAIL"] = "0"
+os.environ["SECRET_KEY"] = "test-secret-key"
+for _name in ("APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "RESEND_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "RENDER"):
+    os.environ.pop(_name, None)
 
 
 def _stub_modules():
@@ -131,3 +146,92 @@ def planner(directory, monkeypatch):
 def plan(planner):
     """plan("what they typed") -> the planner's reply, walking from Vienna's 4th district."""
     return lambda query: planner.plan_walk(query, 48.2, 16.35, None)
+
+
+# ── The site itself: the real app on a throwaway database ─────────────────
+
+@pytest.fixture(scope="session")
+def site():
+    """The real Flask app (app.py)."""
+    import db
+    assert str(db._database_url()).startswith("sqlite:///") and _DB_FILE in db._database_url(), \
+        "tests must only ever use the temporary SQLite database"
+    import app as app_module
+    app_module.app.config.update(TESTING=True)
+    return app_module.app
+
+
+@pytest.fixture(autouse=True)
+def no_outside_calls(monkeypatch):
+    """Any web request to an outside service fails at once (the code then takes its offline path),
+    and phone notifications are recorded instead of sent."""
+    import requests
+
+    def offline(*a, **k):
+        raise requests.ConnectionError("tests don't call outside services")
+    for name in ("get", "post", "put", "delete", "request"):
+        monkeypatch.setattr(requests, name, offline)
+    sent = []
+    if "push" in sys.modules or os.path.exists(os.path.join(ROOT, "push.py")):
+        import push
+        monkeypatch.setattr(push, "notify", lambda reader_id, title, body, url="/walk", key=None: sent.append((reader_id, title)))
+    return sent
+
+
+_ids = itertools.count(1)
+
+
+class Person:
+    """A signed-in reader with their own browser session: .get/.post/.delete send JSON with their CSRF token."""
+
+    def __init__(self, site, name):
+        import db
+        from werkzeug.security import generate_password_hash
+        n = next(_ids)
+        self.name = name
+        self.email = f"{name.lower().replace(' ', '.')}.{n}@example.test"
+        self.id = db.new_id()
+        db.execute("INSERT INTO readers (id, email, display_name, password_hash, created_at) VALUES (:i, :e, :n, :p, :t)",
+                   i=self.id, e=self.email, n=name, p=generate_password_hash("correct horse battery"), t=db.now_iso())
+        self.client = site.test_client()
+        self.csrf = f"csrf-{n}"
+        with self.client.session_transaction() as s:
+            s["reader_id"], s["csrf"] = self.id, self.csrf
+        import friends
+        self.handle = friends.ensure_handle(self.id, name)
+
+    def _send(self, method, url, body=None, csrf=True):
+        headers = {"X-CSRF-Token": self.csrf} if csrf else {}
+        r = getattr(self.client, method)(url, json=body, headers=headers)
+        r.body = r.get_json(silent=True) or {}
+        return r
+
+    def get(self, url):
+        return self._send("get", url)
+
+    def post(self, url, body=None, csrf=True):
+        return self._send("post", url, body or {}, csrf)
+
+    def delete(self, url, csrf=True):
+        return self._send("delete", url, None, csrf)
+
+
+@pytest.fixture()
+def person(site):
+    """person("Anna") -> a new signed-in reader (fresh email and handle every time)."""
+    return lambda name="Walker": Person(site, name)
+
+
+@pytest.fixture()
+def guest(site):
+    """Someone who isn't signed in."""
+    return site.test_client()
+
+
+@pytest.fixture()
+def friends_with():
+    """friends_with(a, b): a asks, b accepts."""
+    def make(a, b):
+        assert a.post("/api/friends/request", {"handle": b.handle}).body["state"] == "sent"
+        assert b.post("/api/friends/respond", {"handle": a.handle, "accept": True}).body["state"] == "friends"
+    return make
