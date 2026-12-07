@@ -551,6 +551,14 @@
       .catch(function () { if (mine === picksSeq) { picks = { picks: [], more: [], error: true, where: at.where }; paintPicks(); } });
   }
   function queuePicks() { clearTimeout(picksTimer); picksTimer = setTimeout(loadPicks, 900); }
+  // The places the card lists go on the map as pins (mansfield:picks), so you can see where they are.
+  // Not while a walk is on the map; the map frame gets them again whenever it loads.
+  var pickPins = [];
+  function sendPickPins(list) {
+    if (list) pickPins = list.filter(function (p) { return p && p.slug && isFinite(p.lat) && isFinite(p.lng); })
+      .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng }; });
+    post({ type: 'mansfield:picks', picks: plan || root.classList.contains('has-walk') ? [] : pickPins });
+  }
   function paintPicksLoading() {
     if (!lsList) return;
     lsList.innerHTML = '';
@@ -612,6 +620,7 @@
       : (picks.where === 'me' ? 'Within a mile’s walk of you' : 'Within a mile’s walk of the middle of the map');
     lsAll.hidden = !(pickKind === 'all' && !pickAll && all.length > top.length);
     lsList.innerHTML = '';
+    sendPickPins(list);
     if (!list.length) {
       lsList.appendChild(el('li', 'lsheet__empty', picks.error ? 'Couldn’t load places right now. Move the map a little to try again.'
         : (picks.where === 'area' ? 'No LocalLane places inside that area yet. Try drawing a bigger one.'
@@ -682,6 +691,7 @@
       if (w === hadWalk) return;
       hadWalk = w;
       setSheet(w ? 'peek' : 'half');
+      sendPickPins();
       if (!w) queuePicks();
     }).observe(root, { attributes: true, attributeFilter: ['class'] });
     input.addEventListener('focus', function () { if (sheetState() === 'full') setSheet('half'); });
@@ -2179,6 +2189,7 @@
       if (compassOn) post({ type: 'mansfield:compass', on: true });
       if (circle && circle.polygon) post({ type: 'mansfield:area-set', polygon: circle.polygon });
       else if (circle) post({ type: 'mansfield:circle-set', center: circle.center, radius: circle.radius });
+      if (pickPins.length && !plan) { sendPickPins(); setTimeout(sendPickPins, 1200); }   // the map may still be starting
       if (kind !== 'walk' || !plan) return;
       var tries = 0;
       var stops = plan.stops.map(function (s) { return { listing: s.slug, name: s.name }; });
@@ -2275,7 +2286,7 @@
       var c = e.data.center, r = Number(e.data.radius), z = Number(e.data.zoom);
       if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && r > 0) {
         view = { center: [Number(c[0]), Number(c[1])], radius: Math.round(r), zoom: isFinite(z) ? z : START.zoom };
-        if (!plan) { queueSugg(); queuePicks(); }
+        if (!plan && !root.classList.contains('has-panel')) { queueSugg(); queuePicks(); }   // not while a place's card is open
       }
       if (e.data.byUser && !plan) intro.hidden = true;   // they're looking around: get the welcome out of the way
       if (e.data.byUser) { if (!HOTEL) setTabsOn(false); setTools(false); movedByHand = true; }   // a hotel's Guide tab stays put   // moved the map and let go: tuck News and Saved away again
