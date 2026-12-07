@@ -1455,3 +1455,266 @@ def api_walk_idea(key):
         "map": directory_url() + "/embed/route-map?" + urlencode({"s": slugs, "t": idea["title"], "style": "mansfield", "mode": "story"}),
         "link": "/walk?" + urlencode({"s": slugs, "t": idea["title"]}),
     })
+
+
+# ── Picks near you: the half card on the map's first page ────────────────
+# GET /api/nearby-picks?lat&lng[&radius][&hour]
+# Local favourites and places to eat and drink within a mile's walk, ranked for this person:
+#   1. the directory's listings within PICK_WALK_M of walking (straight line = walk / 1.3);
+#   2. code scores them: rating and reviews, Danny's own picks ("local favourites"), what the person
+#      said they like (onboarding interests), the time of day, how near, and places they saved;
+#   3. the AI picks the best few from those candidates only and writes one short line about each.
+#      It never adds a place. If the AI isn't available, the code's order and plain lines are used.
+# A drawn area (radius) replaces the mile around the person (up to PICK_AREA_MAX_M).
+
+PICK_WALK_M = 1609            # one mile of walking
+PICK_AREA_MAX_M = 2500
+PICK_COUNT = 8                # "For you"
+PICK_MORE = 40                # everything nearby, for the kind chips (Food, Coffee, ...)
+PICK_CACHE_S = 1800
+_pick_cache = {}
+
+# onboarding interests -> the directory's place groups they point to
+INTEREST_GROUPS = {"coffee": ["coffee"], "food": ["food"], "bars": ["bars", "rooftops"], "wine": ["wine"],
+                   "museums": ["sights"], "parks": ["sights"], "history": ["sights"], "shopping": ["shops"],
+                   "nightlife": ["bars", "rooftops"], "markets": ["shops", "food"], "sweets": ["coffee", "food"]}
+PICK_KINDS = {"coffee": "coffee", "food": "food", "bars": "drinks", "wine": "drinks", "rooftops": "drinks",
+              "sights": "sights", "shops": "shops"}
+PICK_SKIP_GROUPS = {"hotels", "other"}
+_SWEET = re.compile(r"bak|pastr|patisser|konditor|cake|dessert|gelat|ice cream|donut|chocolat|sweet|confect")
+
+
+def _time_boost(group, category, hour):
+    sweet = bool(_SWEET.search((category or "").lower()))
+    if 6 <= hour < 11:
+        return 0.45 if group == "coffee" or sweet else (0.1 if group == "food" else 0)
+    if 11 <= hour < 15:
+        return 0.35 if group == "food" else (0.15 if group == "coffee" else 0)
+    if 15 <= hour < 17:
+        return 0.3 if group == "coffee" or sweet else 0.1 if group == "sights" else 0
+    if 17 <= hour < 23:
+        return 0.4 if group in ("bars", "wine", "rooftops") else 0.3 if group == "food" else 0
+    return 0.3 if group in ("bars", "rooftops") else 0
+
+
+def _favourite(p):
+    """A local favourite (the badge): one LocalLane rated itself."""
+    return bool(p.get("myRating"))
+
+
+def _popular(p):
+    """Locals rate it very highly, and often."""
+    return (p.get("rating") or 0) >= 4.6 and (p.get("ratingCount") or 0) >= 300
+
+
+def _walk_min(metres):
+    return max(1, round((metres or 0) * 1.3 / 80))   # straight line x 1.3, at 80 m a minute
+
+
+def score_pick(p, likes, interests, saved, hour, radius):
+    """How well this place suits the person right now (higher is better)."""
+    group, cat = p.get("group") or "other", p.get("category") or ""
+    rating, count = p.get("myRating") or p.get("rating") or 4.0, p.get("ratingCount") or 0
+    s = rating + min(0.45, math.log10(count + 1) * 0.15)
+    if _favourite(p):
+        s += 0.6
+    elif _popular(p):
+        s += 0.3
+    if group in likes or ("sweets" in interests and _SWEET.search(cat.lower())):
+        s += 1.0   # what they told us they like counts for more than anything else
+    if "hidden" in interests and (p.get("rating") or 0) >= 4.5 and count < 200:
+        s += 0.5
+    if group == "shops" and not ({"shopping", "markets"} & set(interests)):
+        s -= 0.6
+    s += _time_boost(group, cat, hour)
+    s -= 0.5 * min(1.0, (p.get("distance") or 0) / max(1, radius))
+    if p.get("slug") in saved:
+        s += 0.15
+    return round(s, 3)
+
+
+def _plain_why(p, likes, interests, hour):
+    """The line under a pick when the AI isn't used: from the facts only."""
+    group, cat = p.get("group") or "", (p.get("category") or "").replace("_", " ")
+    if p.get("myTake"):
+        return _text(p["myTake"], 70)
+    if group in likes:
+        for k, groups in INTEREST_GROUPS.items():
+            if k in interests and group in groups:
+                return "Because you like " + {"bars": "bars", "nightlife": "nights out", "museums": "museums",
+                                              "history": "history", "parks": "parks", "shopping": "shopping",
+                                              "markets": "markets", "sweets": "sweet things"}.get(k, k)
+    if _time_boost(group, cat, hour) >= 0.3:
+        return {"coffee": "Good for a coffee about now", "food": "Good for a bite about now", "bars": "A good spot for a drink tonight",
+                "wine": "A good spot for a glass tonight", "rooftops": "Drinks with a view tonight"}.get(group, "Good for this time of day")
+    count = p.get("ratingCount") or 0
+    if _favourite(p) or _popular(p):
+        return f"Loved by locals: {count:,} reviews" if count >= 1000 else "A local favourite"
+    if (p.get("rating") or 0) >= 4.6:
+        return "Rated " + str(p["rating"]) + (f" by {count:,} people" if count else "")
+    return cat.capitalize() if cat else ""
+
+
+def ai_pick_lines(cands, about, hour, count):
+    """[(index, why)] chosen by the AI from cands (only those), best first. Raises on any problem."""
+    lines = []
+    for i, p in enumerate(cands):
+        bits = [f"{i + 1}. {_text(p.get('name'), 60)}", _text((p.get("category") or "").replace("_", " "), 30),
+                f"{_walk_min(p.get('distance'))} min walk"]
+        if p.get("rating"):
+            bits.append(f"rated {p['rating']} ({p.get('ratingCount') or 0} reviews)")
+        if _favourite(p):
+            bits.append("LocalLane's own pick")
+        elif _popular(p):
+            bits.append("loved by locals")
+        if p.get("myTake"):
+            bits.append("our note: " + _text(p["myTake"], 120))
+        lines.append(" · ".join(b for b in bits if b))
+    system = ("You suggest places near someone on a walking map. Choose the " + str(count) + " places from the list that "
+              "suit this person best right now (the local time matters: coffee in the morning, food at meal times, drinks "
+              "in the evening), with a good mix of kinds. Only choose from the list, by number. For each, write one short "
+              "line (at most 60 characters) saying why, using only the facts given and what the person likes. No made-up "
+              'facts, no prices, no emoji. Reply with JSON: {"picks": [{"n": 3, "why": "..."}]} best first.')
+    user = f"Local time: {hour}:00.\n" + (about + "\n" if about else "") + "Places:\n" + "\n".join(lines)
+    data = ask_engine._post("/chat/completions", {
+        "model": os.environ.get("WALK_MODEL", "").strip() or ask_engine.chat_model(),
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0.3, "max_tokens": 500, "response_format": {"type": "json_object"},
+    }, timeout=20)
+    got = json.loads(data["choices"][0]["message"]["content"] or "{}").get("picks") or []
+    out, seen = [], set()
+    for g in got:
+        try:
+            i = int(g.get("n")) - 1
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= i < len(cands) and i not in seen:
+            seen.add(i)
+            out.append((i, _text(g.get("why"), 70)))
+    if not out:
+        raise ValueError("no picks")
+    return out[:count]
+
+
+def nearby_picks(lat, lng, radius, hour, interests=(), saved=(), about="", use_ai=True):
+    """{picks, more, radius, total}: see the comment above."""
+    interests = [k for k in interests if k in INTEREST_GROUPS or k == "hidden"]
+    likes = {g for k in interests for g in INTEREST_GROUPS.get(k, [])}
+    saved = set(saved)
+    base, key = directory_url(), (os.environ.get("WALK_PLAN_KEY") or "").strip()
+    if not base or not key:
+        raise WalkError("The directory isn't set up yet.")
+    params = {"lat": round(lat, 5), "lng": round(lng, 5), "radius": round(radius), "limit": 150}
+    try:
+        r = requests.get(base + "/embed/places-near?" + urlencode(params), headers={"X-Walk-Key": key}, timeout=12)
+        places = (r.json() or {}).get("places") or [] if r.status_code < 300 else []
+    except (requests.RequestException, ValueError):
+        raise WalkError("The directory couldn't be searched right now.")
+    found = []
+    for p in places:
+        if not isinstance(p, dict) or not SLUG.match(str(p.get("slug") or "")) or (p.get("group") or "other") in PICK_SKIP_GROUPS:
+            continue
+        if p.get("distance") is not None and p["distance"] > radius:
+            continue
+        p = dict(p, score=score_pick(p, likes, interests, saved, hour, radius))
+        found.append(p)
+    found.sort(key=lambda p: -p["score"])
+
+    # The code's "For you": the best of each kind first (at most 3 of a kind), so it isn't all cafés.
+    def mixed(ps, n):
+        out, per = [], {}
+        for p in ps:
+            kind = PICK_KINDS.get(p.get("group"), "other")
+            if per.get(kind, 0) < 3:
+                per[kind] = per.get(kind, 0) + 1
+                out.append(p)
+            if len(out) >= n:
+                break
+        return out
+
+    cands = mixed(found, 24)
+    picks = None
+    if use_ai and len(cands) > PICK_COUNT // 2:
+        try:
+            picks = [dict(cands[i], why=why) for i, why in ai_pick_lines(cands, about, hour, PICK_COUNT)]
+        except Exception as exc:  # noqa: BLE001 -- the code's order is a fine answer too
+            print("nearby picks: AI not used:", exc)
+    if not picks:
+        picks = [dict(p, why=_plain_why(p, likes, interests, hour)) for p in cands[:PICK_COUNT]]
+    for p in picks:
+        if not p.get("why"):
+            p["why"] = _plain_why(p, likes, interests, hour)
+
+    def card(p, ai_why=None):
+        return {"slug": p["slug"], "name": _text(p.get("name"), 80), "category": _text((p.get("category") or "").replace("_", " "), 40),
+                "kind": PICK_KINDS.get(p.get("group"), "other"), "lat": p.get("lat"), "lng": p.get("lng"),
+                "walk": _walk_min(p.get("distance")), "rating": p.get("myRating") or p.get("rating"),
+                "reviews": p.get("ratingCount") or 0, "favourite": _favourite(p), "saved": p["slug"] in saved,
+                "peanut": bool(p.get("peanut")), "why": _text(ai_why if ai_why is not None else p.get("why") or _plain_why(p, likes, interests, hour), 70),
+                "photo": base + "/embed/listing-photo/" + quote(p["slug"]) + "?w=500"}
+    pick_slugs = {p["slug"] for p in picks}
+    return {"picks": [card(p, p.get("why")) for p in picks],
+            "more": [card(p) for p in found[:PICK_MORE] if p["slug"] not in pick_slugs],
+            "radius": round(radius), "total": len(found)}
+
+
+@walk_bp.get("/api/nearby-picks")
+def api_nearby_picks():
+    try:
+        lat, lng = float(request.args.get("lat")), float(request.args.get("lng"))
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="where"), 400
+    try:
+        hour = int(request.args.get("hour")) % 24
+    except (TypeError, ValueError):
+        hour = 12
+    area = request.args.get("radius")
+    try:
+        radius = max(150, min(PICK_AREA_MAX_M, float(area))) if area else PICK_WALK_M / 1.3
+    except (TypeError, ValueError):
+        radius = PICK_WALK_M / 1.3
+    reader = current_reader()
+    interests, saved, about = [], [], ""
+    if reader:
+        try:
+            import onboarding
+            interests = onboarding.get_profile(reader["id"]).get("interests") or []
+            about = onboarding.planner_note(reader)
+        except Exception as exc:  # noqa: BLE001
+            print("nearby picks: no profile:", exc)
+        try:
+            from readers import _listing_slug
+            saved = [s for s in (_listing_slug(r["listing_url"]) for r in db.query(
+                "SELECT listing_url FROM saved_places WHERE reader_id = :r", r=reader["id"])) if s]
+        except Exception as exc:  # noqa: BLE001
+            print("nearby picks: no saved places:", exc)
+    # The same few streets, the same person, the same couple of hours: the same answer (no new AI call).
+    cell = (round(lat * 250) / 250, round(lng * 250) / 250, round(radius / 100), hour // 2,
+            reader["id"] if reader else "-", ",".join(sorted(interests)))
+    import time
+    now = time.time()
+    hit = _pick_cache.get(cell)
+    if hit and now - hit[0] < PICK_CACHE_S:
+        data = hit[1]
+    else:
+        use_ai = True
+        ukey = "picks:r:" + reader["id"] if reader else "picks:ip:" + (request.headers.get("X-Forwarded-For", request.remote_addr or "") or "").split(",")[0].strip()
+        try:
+            if ask_limits._used(ukey) >= _int_env("PICKS_AI_LIMIT", 40):
+                use_ai = False
+            else:
+                ask_limits._count(ukey)
+        except Exception as exc:  # noqa: BLE001
+            print("nearby picks: usage counter unavailable:", exc)
+        try:
+            data = nearby_picks(lat, lng, radius, hour, interests, saved, about, use_ai=use_ai)
+        except WalkError as exc:
+            return jsonify(ok=False, error=str(exc)), 503
+        if len(_pick_cache) > 2000:
+            _pick_cache.clear()
+        _pick_cache[cell] = (now, data)
+    reply = jsonify(ok=True, **data)
+    reply.headers["Cache-Control"] = "private, no-store"
+    return reply

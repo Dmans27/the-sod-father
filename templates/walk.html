@@ -955,6 +955,91 @@
   .pz__bar i { background: #2f5e3a; }
   .pz__post { background: #2f5e3a; color: #f6f3ec; }
   .pz-toast { background: rgba(31, 37, 34, 0.94); color: #f6f3ec; }
+
+  /* ══ The half card (Dec 2026): LocalLane's first page. The search bar stays at the top of the card, Draw an area and
+     the kind chips under it, then places picked for this person within a mile's walk, then walk ideas.
+     data-state: peek (just the search bar) · half · full. walk-planner.js sets it and --lsheet-h (the card's height). ══ */
+  #walkplan .walkplan__dock { display: none !important; }   /* the pencil lives in the card now */
+  .lsheet { --peek: calc(env(safe-area-inset-bottom, 0px) + 94px);
+    position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; max-width: 680px; margin: 0 auto; box-sizing: border-box;
+    display: flex; flex-direction: column; height: 52%; min-height: var(--peek);
+    padding-bottom: env(safe-area-inset-bottom, 0px); border-radius: 26px 26px 0 0;
+    background: var(--paper, #f6f3ec); color: var(--ink-soft, #1f2522); box-shadow: 0 -10px 34px rgba(31, 37, 34, 0.22), 0 0 0 1px rgba(31, 37, 34, 0.05);
+    transition: height 0.34s cubic-bezier(0.32, 0.72, 0, 1); font-family: var(--font-sans); }
+  .lsheet[data-state="peek"] { height: var(--peek); }
+  .lsheet[data-state="full"] { height: calc(100% - env(safe-area-inset-top, 0px) - 52px); }
+  .lsheet.is-dragging { transition: none; }
+  @media (min-width: 700px) { .lsheet { height: 54%; } .lsheet[data-state="full"] { height: calc(100% - 80px); } }
+  .lsheet__grab { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; height: 24px; cursor: grab; touch-action: none; }
+  .lsheet__grab span { width: 40px; height: 5px; border-radius: 3px; background: rgba(31, 37, 34, 0.22); }
+  .lsheet__grab:focus-visible span { background: var(--forest, #2f5e3a); }
+  .walkplan .lsheet .walkplan__ask { position: static; flex: 0 0 auto; margin: 0 12px; max-width: none; box-shadow: none;
+    background: var(--card, #fff); border: 1px solid var(--line, rgba(31, 37, 34, 0.09)); }
+  .lsheet__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 12px 0 18px; }
+  .lsheet[data-state="peek"] .lsheet__body { visibility: hidden; }
+  .lsheet__chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px 12px; scrollbar-width: none; }
+  .lsheet__chips::-webkit-scrollbar { display: none; }
+  .lsheet__chip, .lsheet__draw { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; cursor: pointer;
+    font: 600 14px var(--font-sans); border: 1px solid var(--line, rgba(31, 37, 34, 0.09)); background: var(--card, #fff); color: var(--ink-soft, #1f2522); }
+  .lsheet__chip.is-on { background: var(--ink-soft, #1f2522); border-color: var(--ink-soft, #1f2522); color: #f6f3ec; }
+  .lsheet__chip[hidden] { display: none; }
+  .lsheet__draw { padding: 8px 14px 8px 11px; background: var(--forest, #2f5e3a); border-color: var(--forest, #2f5e3a); color: #f6f3ec; font-weight: 700; }
+  .lsheet__draw svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .lsheet__draw.is-on { background: #9cc77f; border-color: #9cc77f; color: #131a15; }
+  .lsheet__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 18px 0; }
+  .lsheet__title { margin: 0; font: 800 18px/1.25 var(--font-sans); letter-spacing: -0.01em; color: var(--ink-soft, #1f2522); }
+  .lsheet__all { flex: 0 0 auto; border: 0; background: none; padding: 4px 0; color: var(--forest, #2f5e3a); font: 700 14px var(--font-sans); cursor: pointer; }
+  .lsheet__all[hidden] { display: none; }
+  .lsheet__sub { margin: 2px 18px 6px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
+  .lsheet__list { list-style: none; margin: 0; padding: 0; }
+  .lsheet__item { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 0; }
+  .lsheet__item + .lsheet__item .lsheet__open { border-top: 1px solid var(--line, rgba(31, 37, 34, 0.09)); }
+  .lsheet__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 9px 6px 9px 18px; border: 0; background: none; text-align: left;
+    color: inherit; font: inherit; cursor: pointer; }
+  .lsheet__open:active { background: rgba(31, 37, 34, 0.04); }
+  .lsheet__thumb { position: relative; flex: 0 0 auto; width: 54px; height: 54px; border-radius: 14px; overflow: hidden; display: grid; place-items: center;
+    background: #e9efe1; color: #2f5e3a; }
+  .lsheet__thumb svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .lsheet__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.25s; }
+  .lsheet__thumb.has-photo img { opacity: 1; }
+  .lsheet__thumb[data-kind="coffee"] { background: #e7f1dd; color: #2f5e3a; }
+  .lsheet__thumb[data-kind="drinks"] { background: #f1e1e8; color: #6e3550; }
+  .lsheet__thumb[data-kind="sights"] { background: #e2e9f1; color: #3d5a7a; }
+  .lsheet__thumb[data-kind="shops"] { background: #f4e9d8; color: #8a6a3c; }
+  .lsheet__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lsheet__name { font: 700 16px/1.25 var(--font-sans); color: var(--ink-soft, #1f2522); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lsheet__meta { font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lsheet__meta b { color: var(--ink-soft, #1f2522); font-weight: 600; }
+  .lsheet__why { font-size: 13.5px; line-height: 1.35; color: var(--forest, #2f5e3a); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lsheet__fav { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(47, 94, 58, 0.12); color: var(--forest, #2f5e3a);
+    font: 700 11px/1.6 var(--font-sans); letter-spacing: 0.02em; vertical-align: 1px; }
+  .lsheet__item .wsheet__keep { position: static; flex: 0 0 auto; width: 38px; height: 38px; }   /* in a row here, not pinned to a corner */
+  .lsheet__empty { margin: 14px 18px; font-size: 14.5px; line-height: 1.45; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
+  .lsheet__skel { display: flex; align-items: center; gap: 12px; padding: 11px 18px; }
+  .lsheet__skel i { flex: 0 0 auto; width: 58px; height: 58px; border-radius: 14px; background: rgba(31, 37, 34, 0.07); animation: lsheet-pulse 1.2s ease-in-out infinite; }
+  .lsheet__skel b { flex: 1; height: 34px; border-radius: 8px; background: rgba(31, 37, 34, 0.06); animation: lsheet-pulse 1.2s ease-in-out infinite; }
+  @keyframes lsheet-pulse { 50% { opacity: 0.45; } }
+  .lsheet__h3 { margin: 18px 18px 8px; font: 800 16px var(--font-sans); color: var(--ink-soft, #1f2522); }
+  .lsheet .wsug { position: static; max-width: none; }
+  /* while the card is full height, it's the page: the side tabs step aside */
+  #walkplan.sheet-full .walkplan__pull { opacity: 0; pointer-events: none; visibility: hidden; }
+  /* things that floated above the old search bar now float above the card */
+  #walkplan .walkplan__msg, #walkplan.has-walk .walkplan__msg, #walkplan .walkplan__intro { bottom: calc(var(--lsheet-h, 94px) + 10px); }
+  #walkplan .walkplan__pull { top: calc((100% - var(--lsheet-h, 0px)) / 2); }
+  #walkplan:has(#walkplan-intro:not([hidden])) .lsheet { height: var(--peek); }
+  #walkplan:has(#walkplan-intro:not([hidden])) .lsheet__body { visibility: hidden; }
+  /* a listing opened full screen on the map, or walking a route: the card gets out of the way */
+  #walkplan.has-panel .lsheet { display: none; }
+  /* Drawing: the whole page freezes and it's just the map, with one small bar to say what to do (and Cancel) */
+  .lsheet-draw { display: none; position: absolute; z-index: 12; top: calc(env(safe-area-inset-top, 0px) + 12px); left: 50%; transform: translateX(-50%);
+    align-items: center; gap: 10px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 6px 6px 6px 16px; border-radius: 999px;
+    background: rgba(250, 248, 243, 0.97); color: #1f2522; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); font: 600 14px var(--font-sans); white-space: nowrap; }
+  .lsheet-draw span { overflow: hidden; text-overflow: ellipsis; }
+  .lsheet-draw button { flex: 0 0 auto; padding: 8px 14px; border: 0; border-radius: 999px; background: #1f2522; color: #f6f3ec; font: 700 14px var(--font-sans); cursor: pointer; }
+  #walkplan.is-drawing .lsheet-draw { display: flex; animation: lsheet-drop 0.25s ease-out; }
+  @keyframes lsheet-drop { from { opacity: 0; transform: translate(-50%, -10px); } }
+  #walkplan.is-drawing .lsheet, #walkplan.is-drawing .walkplan__tools, #walkplan.is-drawing .walkplan__pull, #walkplan.is-drawing .walkplan__msg,
+  #walkplan.is-drawing .walkplan__coach, #walkplan.is-drawing .walkplan__intro, #walkplan.is-drawing .walkplan__mine, #walkplan.is-drawing .walkplan__drawer { display: none !important; }
 </style>
 {% endblock %}
 
@@ -1231,9 +1316,7 @@
        walk-planner.js opens and closes it (.tools-open). #}
     <div class="walkplan__dock">
     <div class="walkplan__bar" id="walkplan-me">
-      <button type="button" class="walkplan__bar-btn" id="walkplan-draw" aria-pressed="false" title="Draw an area">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.8 6.8l3.4 3.4"/><path d="M4 20l4.6-1.2"/></svg><span class="walkplan__vh">Draw area</span>
-      </button>
+      {# The pencil (Draw an area) moved into the half card below the search bar (#lsheet). #}
     </div>
     <button type="button" class="walkplan__more" id="walkplan-more" aria-controls="walkplan-me" aria-expanded="false" aria-label="Show Draw area">
       <span class="walkplan__grab" aria-hidden="true"></span>
@@ -1259,27 +1342,56 @@
     </div>
   </div>
 
-  {# Walk ideas (/api/walk-ideas): one card at a time above the ask bar; swipe for the next, tap to plan it.
-     Only on an empty map: they step aside for a walk, a drawn area, typing, messages and panels. #}
-  <section class="wsug" id="walkplan-sugg" aria-label="Walk ideas near you" hidden>
-    <div class="wsug__track" id="walkplan-sugg-track"></div>
-    <div class="wsug__dots" id="walkplan-sugg-dots" aria-hidden="true"></div>
+  {# The half card (LocalLane's first page): the search bar stays on top, then Draw an area and the kind chips,
+     then places picked for this person within a mile's walk (/api/nearby-picks: real directory listings, the AI
+     only chooses and explains), then walk ideas. Drag the handle: peek <-> half <-> full. walk-planner.js runs it. #}
+  <section class="lsheet" id="lsheet" data-state="half" aria-label="Search and places near you">
+    <div class="lsheet__grab" id="lsheet-grab" role="button" tabindex="0" aria-expanded="true" aria-label="Show more or less of the card"><span></span></div>
+    <form class="walkplan__ask" id="walkplan-ask" autocomplete="off">
+      <button type="button" class="walkplan__list" id="walkplan-list" aria-label="The stops on this walk" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
+      </button>
+      <label class="visually-hidden" for="walkplan-input">Describe your walk</label>
+      <input type="text" id="walkplan-input" class="walkplan__input" maxlength="300" enterkeyhint="go"
+             placeholder="e.g. food in this area">
+      <button type="button" class="walkplan__mic" id="walkplan-mic" aria-label="Speak your walk" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+      </button>
+      <button type="submit" class="walkplan__go" id="walkplan-go" aria-label="Plan the walk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+    <div class="lsheet__body" id="lsheet-body">
+      <div class="lsheet__chips" id="lsheet-chips" role="toolbar" aria-label="Kinds of places">
+        <button type="button" class="lsheet__draw" id="walkplan-draw" aria-pressed="false" title="Draw an area">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.8 6.8l3.4 3.4"/><path d="M4 20l4.6-1.2"/></svg><span>Draw an area</span>
+        </button>
+        <button type="button" class="lsheet__chip is-on" data-kind="all" aria-pressed="true">For you</button>
+        <button type="button" class="lsheet__chip" data-kind="food" aria-pressed="false">Food</button>
+        <button type="button" class="lsheet__chip" data-kind="coffee" aria-pressed="false">Coffee</button>
+        <button type="button" class="lsheet__chip" data-kind="drinks" aria-pressed="false">Drinks</button>
+        <button type="button" class="lsheet__chip" data-kind="sights" aria-pressed="false">Sights</button>
+        <button type="button" class="lsheet__chip" data-kind="shops" aria-pressed="false">Shops</button>
+      </div>
+      <div class="lsheet__head">
+        <h2 class="lsheet__title" id="lsheet-title">Picked for you nearby</h2>
+        <button type="button" class="lsheet__all" id="lsheet-all" hidden>See all</button>
+      </div>
+      <p class="lsheet__sub" id="lsheet-sub"></p>
+      <ol class="lsheet__list" id="lsheet-list" aria-live="polite"></ol>
+      <section class="wsug" id="walkplan-sugg" aria-label="Walk ideas near you" hidden>
+        <h3 class="lsheet__h3">Walk ideas near you</h3>
+        <div class="wsug__track" id="walkplan-sugg-track"></div>
+        <div class="wsug__dots" id="walkplan-sugg-dots" aria-hidden="true"></div>
+      </section>
+    </div>
   </section>
 
-  <form class="walkplan__ask" id="walkplan-ask" autocomplete="off">
-    <button type="button" class="walkplan__list" id="walkplan-list" aria-label="The stops on this walk" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg>
-    </button>
-    <label class="visually-hidden" for="walkplan-input">Describe your walk</label>
-    <input type="text" id="walkplan-input" class="walkplan__input" maxlength="300" enterkeyhint="go"
-           placeholder="e.g. food in this area">
-    <button type="button" class="walkplan__mic" id="walkplan-mic" aria-label="Speak your walk" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-    </button>
-    <button type="submit" class="walkplan__go" id="walkplan-go" aria-label="Plan the walk">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    </button>
-  </form>
+  {# Drawing: the whole page steps aside so it's just the map; this little bar says what to do and lets you stop. #}
+  <div class="lsheet-draw" id="lsheet-draw" role="status">
+    <span>Draw round the area to explore</span>
+    <button type="button" id="lsheet-draw-cancel">Cancel</button>
+  </div>
 
   <div class="wsheet" id="wsheet" aria-hidden="true">
     <div class="wsheet__scrim" data-wsheet-close></div>
@@ -1324,5 +1436,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=71" defer></script>
+<script src="/static/js/walk-planner.js?v=72" defer></script>
 {% endblock %}

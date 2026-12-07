@@ -293,7 +293,9 @@
       var hd = heading();
       meLast = { type: 'mansfield:me', lat: c.latitude, lng: c.longitude, acc: c.accuracy,
                  heading: hd === null ? null : Math.round(hd) };
+      var firstFix = !here;
       here = { lat: c.latitude, lng: c.longitude };
+      if (firstFix && typeof queuePicks === 'function') queuePicks();
       sendMe();
       centerOnMe();
     }, function (err) {
@@ -498,6 +500,200 @@
       .catch(function () { card.classList.remove('is-loading'); ask(idea.query); });
   }
   function queueSugg() { clearTimeout(suggTimer); suggTimer = setTimeout(loadSugg, 900); }
+
+  // ── The half card (LocalLane's first page) ─────────────────────────────
+  // The search bar on top, Draw an area and the kind chips under it, then places picked for this person within
+  // a mile's walk (/api/nearby-picks: real directory listings; the AI only chooses and explains), then walk ideas.
+  // data-state: peek (just the search bar) · half · full. Drag or tap the handle to change it.
+  var lsheet = document.getElementById('lsheet'), lsList = document.getElementById('lsheet-list'),
+      lsTitle = document.getElementById('lsheet-title'), lsSub = document.getElementById('lsheet-sub'),
+      lsAll = document.getElementById('lsheet-all'), lsGrab = document.getElementById('lsheet-grab'),
+      lsChips = document.getElementById('lsheet-chips');
+  var picks = null, picksKey = '', picksSeq = 0, picksTimer = null, pickKind = 'all', pickAll = false;
+  var PICK_KINDS = { all: 'For you', food: 'Food', coffee: 'Coffee', drinks: 'Drinks', sights: 'Sights', shops: 'Shops' };
+  var PICK_ART = { coffee: 'coffee', food: 'food', drinks: 'wine', sights: 'sights', shops: 'sweet', other: 'food' };
+  function sheetState() { return lsheet ? lsheet.getAttribute('data-state') : ''; }
+  function setSheet(state) {
+    if (!lsheet || sheetState() === state) return;
+    lsheet.setAttribute('data-state', state);
+    root.classList.toggle('sheet-full', state === 'full');
+    lsGrab.setAttribute('aria-expanded', state === 'peek' ? 'false' : 'true');
+    if (state !== 'peek') loadPicks();
+  }
+  function sheetHeight() { if (lsheet) root.style.setProperty('--lsheet-h', Math.round(lsheet.getBoundingClientRect().height) + 'px'); }
+  // Where to look: a drawn area wins; then where you are (until you move the map yourself); then the middle of the map.
+  function picksPlace() {
+    if (circle) return { c: circle.center, r: Math.max(150, Math.min(2500, circle.radius)), where: 'area' };
+    if (meLast && !movedByHand) return { c: [meLast.lng, meLast.lat], where: 'me' };
+    var c = view ? view.center : (meLast ? [meLast.lng, meLast.lat] : START.center);
+    return c ? { c: c, where: 'map' } : null;
+  }
+  function loadPicks(force) {
+    if (!lsheet || plan) return;
+    var at = picksPlace();
+    if (!at) return;
+    // about 200 m: the same answer (the server keeps it for half an hour, so no new AI call either)
+    var key = (Math.round(at.c[0] * 500) / 500) + ',' + (Math.round(at.c[1] * 500) / 500) + ',' + (at.r || '') + ',' + new Date().getHours();
+    if (!force && key === picksKey) return;
+    picksKey = key;
+    var mine = ++picksSeq;
+    if (!picks) paintPicksLoading();
+    var q = { lat: at.c[1].toFixed(5), lng: at.c[0].toFixed(5), hour: new Date().getHours() };
+    if (at.r) q.radius = Math.round(at.r);
+    fetch('/api/nearby-picks?' + new URLSearchParams(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (mine !== picksSeq) return;
+        picks = d && d.ok ? d : { picks: [], more: [], error: true };
+        picks.where = at.where;
+        paintPicks();
+      })
+      .catch(function () { if (mine === picksSeq) { picks = { picks: [], more: [], error: true, where: at.where }; paintPicks(); } });
+  }
+  function queuePicks() { clearTimeout(picksTimer); picksTimer = setTimeout(loadPicks, 900); }
+  function paintPicksLoading() {
+    if (!lsList) return;
+    lsList.innerHTML = '';
+    for (var i = 0; i < 3; i++) { var s = el('li', 'lsheet__skel'); s.appendChild(el('i', '')); s.appendChild(el('b', '')); lsList.appendChild(s); }
+  }
+  function pickRow(p) {
+    var li = el('li', 'lsheet__item');
+    var open = el('button', 'lsheet__open'); open.type = 'button';
+    var thumb = el('span', 'lsheet__thumb');
+    thumb.setAttribute('data-kind', p.kind || 'other');
+    thumb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + (SUGG_ART[PICK_ART[p.kind] || 'food'] || SUGG_ART.food)[2] + '</svg>';
+    if (p.photo) {
+      var img = document.createElement('img');
+      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+      img.addEventListener('load', function () { thumb.classList.add('has-photo'); });
+      img.addEventListener('error', function () { img.remove(); });
+      img.src = p.photo;
+      thumb.appendChild(img);
+    }
+    var text = el('span', 'lsheet__text');
+    var name = el('span', 'lsheet__name');
+    if (p.favourite) name.appendChild(el('span', 'lsheet__fav', 'Local favorite'));
+    name.appendChild(document.createTextNode(p.name));
+    var meta = el('span', 'lsheet__meta');
+    var bits = [];
+    if (p.category) bits.push(p.category.charAt(0).toUpperCase() + p.category.slice(1));
+    bits.push(p.walk + ' min walk');
+    meta.textContent = bits.join(' · ');
+    if (p.rating) { meta.appendChild(document.createTextNode(' · ')); meta.appendChild(el('b', '', '★ ' + Number(p.rating).toFixed(1))); }
+    text.appendChild(name); text.appendChild(meta);
+    if (p.why) text.appendChild(el('span', 'lsheet__why', p.why));
+    open.appendChild(thumb); open.appendChild(text);
+    open.setAttribute('aria-label', p.name + '. ' + bits.join(', ') + (p.why ? '. ' + p.why : ''));
+    open.addEventListener('click', function () {   // the place's own card on the map, like tapping its pin
+      hideCoach();
+      post({ type: 'mansfield:show-listing', listing: p.slug, name: p.name || '', category: p.category || '',
+             lat: p.lat, lng: p.lng, back: 'Back to the map' });
+    });
+    li.appendChild(open);
+    li.appendChild(stopSaveButton({ slug: p.slug }));
+    return li;
+  }
+  function paintPicks() {
+    if (!lsList || !picks) return;
+    var top = picks.picks || [], all = top.concat(picks.more || []);
+    var counts = {};
+    all.forEach(function (p) { counts[p.kind] = (counts[p.kind] || 0) + 1; });
+    Array.prototype.forEach.call(lsChips.querySelectorAll('.lsheet__chip'), function (c) {
+      var k = c.getAttribute('data-kind');
+      c.hidden = k !== 'all' && !counts[k];
+      var on = k === pickKind;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (pickKind !== 'all' && !counts[pickKind]) pickKind = 'all';
+    var list = pickKind === 'all' ? (pickAll ? all : top) : all.filter(function (p) { return p.kind === pickKind; });
+    lsTitle.textContent = pickKind !== 'all' ? PICK_KINDS[pickKind] + ' nearby' : (pickAll ? 'Everything nearby' : 'Picked for you nearby');
+    lsSub.textContent = picks.where === 'area' ? 'Inside the area you drew'
+      : (picks.where === 'me' ? 'Within a mile’s walk of you' : 'Within a mile’s walk of the middle of the map');
+    lsAll.hidden = !(pickKind === 'all' && !pickAll && all.length > top.length);
+    lsList.innerHTML = '';
+    if (!list.length) {
+      lsList.appendChild(el('li', 'lsheet__empty', picks.error ? 'Couldn’t load places right now. Move the map a little to try again.'
+        : (picks.where === 'area' ? 'No LocalLane places inside that area yet. Try drawing a bigger one.'
+          : 'No LocalLane places within a mile of here yet. Move the map or draw an area.')));
+      return;
+    }
+    list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
+  }
+  if (lsheet) {
+    lsChips.addEventListener('click', function (e) {
+      var c = e.target.closest('.lsheet__chip');
+      if (!c) return;
+      pickKind = c.getAttribute('data-kind'); pickAll = false;
+      paintPicks();
+      lsList.scrollIntoView && lsheet.querySelector('.lsheet__body').scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    lsAll.addEventListener('click', function () { pickAll = true; paintPicks(); setSheet('full'); });
+    // The handle: drag to any height (it settles on the nearest of peek / half / full), or tap it.
+    var dragY = null, dragH = 0, dragAt = 0, dragMoved = false;
+    var sizes = function () {
+      var H = root.clientHeight, cs = getComputedStyle(lsheet);
+      lsheet.style.height = ''; var cur = lsheet.getBoundingClientRect().height;
+      var peek = parseFloat(cs.minHeight) || 94;
+      return { peek: peek, half: Math.max(peek, H * (window.innerWidth >= 700 ? 0.54 : 0.52)), full: H - 60, now: cur };
+    };
+    lsGrab.addEventListener('pointerdown', function (e) {
+      dragY = e.clientY; dragH = lsheet.getBoundingClientRect().height; dragAt = Date.now(); dragMoved = false;
+      lsGrab.setPointerCapture(e.pointerId);
+    });
+    lsGrab.addEventListener('pointermove', function (e) {
+      if (dragY === null) return;
+      var dy = e.clientY - dragY;
+      if (!dragMoved && Math.abs(dy) < 6) return;
+      dragMoved = true;
+      lsheet.classList.add('is-dragging');
+      lsheet.style.height = Math.max(70, Math.min(root.clientHeight - 40, dragH - dy)) + 'px';
+    });
+    function endDrag(e) {
+      if (dragY === null) return;
+      var dy = e.clientY - dragY, fast = Math.abs(dy) / Math.max(1, Date.now() - dragAt) > 0.5;
+      dragY = null;
+      lsheet.classList.remove('is-dragging');
+      if (!dragMoved) {   // a tap: peek <-> half (and full back to half)
+        lsheet.style.height = '';
+        setSheet(sheetState() === 'half' ? 'peek' : 'half');
+        return;
+      }
+      var h = lsheet.getBoundingClientRect().height, s = sizes(), order = ['peek', 'half', 'full'], at = sheetState();
+      var pick = order.reduce(function (best, k) { return Math.abs(s[k] - h) < Math.abs(s[best] - h) ? k : best; }, 'half');
+      if (fast && pick === at) { var i = order.indexOf(at); pick = order[Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1)))]; }   // a flick moves at least one step
+      lsheet.style.height = h + 'px';
+      void lsheet.offsetHeight;
+      lsheet.style.height = '';
+      if (pick === at) { lsheet.setAttribute('data-state', ''); lsheet.setAttribute('data-state', at); }
+      setSheet(pick);
+    }
+    lsGrab.addEventListener('pointerup', endDrag);
+    lsGrab.addEventListener('pointercancel', endDrag);
+    lsGrab.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSheet(sheetState() === 'half' ? 'peek' : 'half'); }
+      if (e.key === 'ArrowUp') setSheet(sheetState() === 'peek' ? 'half' : 'full');
+      if (e.key === 'ArrowDown') setSheet(sheetState() === 'full' ? 'half' : 'peek');
+    });
+    // A walk on the map: the card tucks down to just the search bar; the walk cleared: back to half.
+    var hadWalk = root.classList.contains('has-walk');
+    new MutationObserver(function () {
+      var w = root.classList.contains('has-walk');
+      if (w === hadWalk) return;
+      hadWalk = w;
+      setSheet(w ? 'peek' : 'half');
+      if (!w) queuePicks();
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    input.addEventListener('focus', function () { if (sheetState() === 'full') setSheet('half'); });
+    if (window.ResizeObserver) new ResizeObserver(sheetHeight).observe(lsheet);
+    sheetHeight();
+    // Drawing: Cancel leaves the map as it was
+    document.getElementById('lsheet-draw-cancel').addEventListener('click', function () {
+      post({ type: 'mansfield:draw-circle', on: false });
+      setDrawBtn(false);
+      msg.hidden = true;
+    });
+  }
   Array.prototype.forEach.call(root.querySelectorAll('.walkplan__idea'), function (b) {
     b.addEventListener('click', function () { setDrawer(false); input.value = b.textContent; ask(b.textContent); });
   });
@@ -658,8 +854,8 @@
   var tips = [], tipAt = 0, tip = null, tabsByCoach = false, coachHello = false, coachTimer = null;
   function coachTips() {
     return [
-      { el: drawBtn, side: 'below', h: 'Draw an area',
-        t: 'Circle any part of the map with your finger. We’ll pick the best stops inside it.' },
+      { el: drawBtn, side: 'above', h: 'Draw an area',
+        t: 'Tap the pencil, then circle any part of the map with your finger. We’ll pick the best places inside it.' },
       { el: document.getElementById('walkplan-ask'), side: 'above', h: 'Or just ask',
         t: 'Type it or tap the mic: “3 cozy cafés near me”, “a rainy-day walk”.' },
       { el: document.getElementById('walkplan-mine-pull'), side: 'left', tabs: true, h: 'Your places and account',
@@ -2021,6 +2217,7 @@
     if (on !== root.classList.contains('map-used')) { if (on) hideTab(); else showTab(); }
     drawBtn.classList.toggle('is-on', on);
     drawBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    root.classList.toggle('is-drawing', on);   // just the map (and the little Cancel bar) while drawing
     var label = on ? 'Drawing: drag on the map' : (circle ? 'Redraw the area' : 'Draw an area');   // the pencil in the top pill: an icon, so the label is for screen readers
     drawBtn.querySelector('span').textContent = label;
     drawBtn.title = label;
@@ -2037,6 +2234,7 @@
     setDrawBtn(drawBtn.classList.contains('is-on'));
     syncIdle();
     sendInsets();
+    if (typeof queuePicks === 'function') queuePicks();
   }
   // A fresh map (no walk, nothing drawn): Stories and Draw area sit centred at the very top.
   function syncIdle() { root.classList.toggle('is-idle', !plan && !circle); }
@@ -2077,7 +2275,7 @@
       var c = e.data.center, r = Number(e.data.radius), z = Number(e.data.zoom);
       if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && r > 0) {
         view = { center: [Number(c[0]), Number(c[1])], radius: Math.round(r), zoom: isFinite(z) ? z : START.zoom };
-        if (!plan) queueSugg();
+        if (!plan) { queueSugg(); queuePicks(); }
       }
       if (e.data.byUser && !plan) intro.hidden = true;   // they're looking around: get the welcome out of the way
       if (e.data.byUser) { if (!HOTEL) setTabsOn(false); setTools(false); movedByHand = true; }   // a hotel's Guide tab stays put   // moved the map and let go: tuck News and Saved away again
@@ -2092,7 +2290,8 @@
       if (t === 'mansfield:area') areaAt = Date.now();
       setTools(false);
       paintArea();
-      if (circle) { say('Area set. Now ask, e.g. “Search this area for food”. The walk stays inside what you drew.', false); input.focus(); }
+      if (circle && lsheet) { say('Area set. Places inside it are below, or ask, e.g. “food in this area”.', false); setSheet('half'); loadPicks(true); }
+      else if (circle) { say('Area set. Now ask, e.g. “Search this area for food”. The walk stays inside what you drew.', false); input.focus(); }
       return;
     }
     if (t === 'mansfield:draw') { clearTimeout(drawAck); setDrawBtn(!!e.data.on); if (e.data.on) hideTab(); return; }
