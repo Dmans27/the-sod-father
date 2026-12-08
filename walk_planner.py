@@ -1459,15 +1459,15 @@ def api_walk_idea(key):
 
 # ── Picks near you: the half card on the map's first page ────────────────
 # GET /api/nearby-picks?lat&lng[&radius][&hour]
-# Local favourites and places to eat and drink within a mile's walk, ranked for this person:
+# Local favourites and places to eat and drink within a two-mile walk, ranked for this person:
 #   1. the directory's listings within PICK_WALK_M of walking (straight line = walk / 1.3);
 #   2. code scores them: rating and reviews, Danny's own picks ("local favourites"), what the person
 #      said they like (onboarding interests), the time of day, how near, and places they saved;
 #   3. the AI picks the best few from those candidates only and writes one short line about each.
 #      It never adds a place. If the AI isn't available, the code's order and plain lines are used.
-# A drawn area (radius) replaces the mile around the person (up to PICK_AREA_MAX_M).
+# A drawn area (radius) replaces the two miles around the person (up to PICK_AREA_MAX_M).
 
-PICK_WALK_M = 1609            # one mile of walking
+PICK_WALK_M = 3219            # two miles of walking (was one mile, 1609)
 PICK_AREA_MAX_M = 2500
 PICK_COUNT = 8                # "For you"
 PICK_MORE = 40                # everything nearby, for the kind chips (Food, Coffee, ...)

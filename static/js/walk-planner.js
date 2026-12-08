@@ -503,7 +503,7 @@
 
   // ── The half card (LocalLane's first page) ─────────────────────────────
   // The search bar on top, Draw an area and the kind chips under it, then places picked for this person within
-  // a mile's walk (/api/nearby-picks: real directory listings; the AI only chooses and explains), then walk ideas.
+  // a two-mile walk (/api/nearby-picks: real directory listings; the AI only chooses and explains), then walk ideas.
   // data-state: peek (just the search bar) · half · full. Drag or tap the handle to change it.
   var lsheet = document.getElementById('lsheet'), lsList = document.getElementById('lsheet-list'),
       lsTitle = document.getElementById('lsheet-title'), lsSub = document.getElementById('lsheet-sub'),
@@ -617,14 +617,14 @@
     var list = pickKind === 'all' ? (pickAll ? all : top) : all.filter(function (p) { return p.kind === pickKind; });
     lsTitle.textContent = pickKind !== 'all' ? PICK_KINDS[pickKind] + ' nearby' : (pickAll ? 'Everything nearby' : 'Picked for you nearby');
     lsSub.textContent = picks.where === 'area' ? 'Inside the area you drew'
-      : (picks.where === 'me' ? 'Within a mile’s walk of you' : 'Within a mile’s walk of the middle of the map');
+      : (picks.where === 'me' ? 'Within a 2-mile walk of you' : 'Within a 2-mile walk of the middle of the map');
     lsAll.hidden = !(pickKind === 'all' && !pickAll && all.length > top.length);
     lsList.innerHTML = '';
     sendPickPins(list);
     if (!list.length) {
       lsList.appendChild(el('li', 'lsheet__empty', picks.error ? 'Couldn’t load places right now. Move the map a little to try again.'
         : (picks.where === 'area' ? 'No LocalLane places inside that area yet. Try drawing a bigger one.'
-          : 'No LocalLane places within a mile of here yet. Move the map or draw an area.')));
+          : 'No LocalLane places within 2 miles of here yet. Move the map or draw an area.')));
       return;
     }
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });

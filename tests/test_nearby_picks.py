@@ -1,5 +1,5 @@
 """The map's first page: "picks near you" (walk_planner.nearby_picks / GET /api/nearby-picks).
-Real places from the directory only, within a mile's walk, ranked for the person; the AI only chooses and explains."""
+Real places from the directory only, within a two-mile walk, ranked for the person; the AI only chooses and explains."""
 import json
 
 from conftest import place
@@ -16,18 +16,21 @@ def area(directory):
     directory.food = [spot("cafe-a", "coffee"), spot("cafe-b", "coffee", dist=900), spot("cafe-c", "coffee", rating=4.8),
                       spot("cafe-d", "coffee", rating=4.7), spot("diner-a", "food"), spot("diner-b", "food", rating=4.7),
                       spot("bar-a", "bars"), spot("bar-b", "bars", rating=4.6), spot("museum-a", "sights"),
-                      spot("hotel-a", "hotels", rating=4.9), spot("office-a", "other"), spot("far-cafe", "coffee", dist=1500),
+                      spot("hotel-a", "hotels", rating=4.9), spot("office-a", "other"), spot("far-cafe", "coffee", dist=2700),
                       spot("fave-diner", "food", rating=4.3, myRating=5, myTake="Our pick for schnitzel")]
 
 
-def test_only_real_places_within_a_mile_walk(planner, directory):
+def test_only_real_places_within_a_two_mile_walk(planner, directory):
     area(directory)
-    d = planner.nearby_picks(48.2, 16.35, 1609 / 1.3, 12, use_ai=False)
+    assert planner.PICK_WALK_M == 3219
+    d = planner.nearby_picks(48.2, 16.35, planner.PICK_WALK_M / 1.3, 12, use_ai=False)
     slugs = [p["slug"] for p in d["picks"] + d["more"]]
-    assert "far-cafe" not in slugs                       # 1.5 km in a straight line is more than a mile's walk
+    assert "far-cafe" not in slugs                       # 2.7 km in a straight line is more than a two-mile walk
+    assert "cafe-b" in slugs                             # 900 m: well inside
     assert "hotel-a" not in slugs and "office-a" not in slugs
-    assert directory.asked[-1]["radius"] == str(round(1609 / 1.3))
-    assert all(p["walk"] <= 20 for p in d["picks"])
+    assert directory.asked[-1]["radius"] == str(round(3219 / 1.3))
+    assert directory.asked[-1]["limit"] == "150"        # enough places to reach the edge of the two miles
+    assert all(p["walk"] <= 40 for p in d["picks"])
     assert all(p["photo"].startswith("http://directory.test/embed/listing-photo/") for p in d["picks"])
 
 
