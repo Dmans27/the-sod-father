@@ -1010,6 +1010,8 @@
   .lsheet__name { font: 700 16px/1.25 var(--font-sans); color: var(--ink-soft, #1f2522); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lsheet__meta { font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lsheet__meta b { color: var(--ink-soft, #1f2522); font-weight: 600; }
+  /* the place's colour (its cuisine, or its kind), the same as its pin on the map */
+  .lsheet__tag { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; vertical-align: 0.5px; }
   .lsheet__why { font-size: 13.5px; line-height: 1.35; color: var(--forest, #2f5e3a); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .lsheet__fav { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(47, 94, 58, 0.12); color: var(--forest, #2f5e3a);
     font: 700 11px/1.6 var(--font-sans); letter-spacing: 0.02em; vertical-align: 1px; }
@@ -1436,5 +1438,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=75" defer></script>
+<script src="/static/js/walk-planner.js?v=76" defer></script>
 {% endblock %}

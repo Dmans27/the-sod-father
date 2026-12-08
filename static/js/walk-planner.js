@@ -561,7 +561,8 @@
       list.forEach(function (p) { if (p && p.slug) big[p.slug] = true; });
       var rest = (all || []).filter(function (p) { return p && p.slug && !big[p.slug]; });
       pickPins = list.concat(rest).filter(function (p) { return p && p.slug && isFinite(p.lat) && isFinite(p.lng); })
-        .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng, small: !big[p.slug] }; });
+        .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng, small: !big[p.slug],
+                                     color: p.tag && p.tag.color || '' }; });
     }
     post({ type: 'mansfield:picks', picks: plan || root.classList.contains('has-walk') ? [] : pickPins });
   }
@@ -589,10 +590,16 @@
     if (p.favourite) name.appendChild(el('span', 'lsheet__fav', 'Local favorite'));
     name.appendChild(document.createTextNode(p.name));
     var meta = el('span', 'lsheet__meta');
+    if (p.tag && /^#[0-9a-fA-F]{6}$/.test(p.tag.color || '')) {   // the same colour as its pin on the map
+      var dot = el('i', 'lsheet__tag');
+      dot.style.background = p.tag.color;
+      dot.title = p.tag.label || '';
+      meta.appendChild(dot);
+    }
     var bits = [];
     if (p.category) bits.push(p.category.charAt(0).toUpperCase() + p.category.slice(1));
     bits.push(p.walk + ' min walk');
-    meta.textContent = bits.join(' · ');
+    meta.appendChild(document.createTextNode(bits.join(' · ')));
     if (p.rating) { meta.appendChild(document.createTextNode(' · ')); meta.appendChild(el('b', '', '★ ' + Number(p.rating).toFixed(1))); }
     text.appendChild(name); text.appendChild(meta);
     if (p.why) text.appendChild(el('span', 'lsheet__why', p.why));

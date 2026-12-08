@@ -1498,6 +1498,39 @@ def _time_boost(group, category, hour):
     return 0.3 if group in ("bars", "rooftops") else 0
 
 
+# Colours for the map's pins and the card's rows: food by cuisine, everything else by kind. The first cuisine
+# whose words are in the place's category wins; then its name ("Pizzeria Riva" filed as "restaurant").
+# Change a colour or add a cuisine here: the pins, the dots and the card all follow.
+PICK_CUISINES = [   # (key, label, colour, words)
+    ("austrian", "Austrian", "#C62828", r"austrian|wiener|beisl|beisel|heurig|schnitzel|gasthaus|gasthof|wirtshaus|tafelspitz"),
+    ("italian", "Italian", "#2E7D32", r"italian|pizz|trattoria|osteria|ristorante|pasta"),
+    ("indian", "Indian", "#EF6C00", r"indian|curry|tandoor|masala|biryani|nepal|himalaya|pakistan"),
+    ("asian", "Asian", "#00897B", r"asian|chinese|japanese|sushi|ramen|thai|vietnam|\bpho\b|korean|\bwok\b|dumpling|noodle|dim sum|izakaya|bao\b"),
+    ("street", "Burgers & street food", "#F9A825", r"burger|kebab|kebap|d[oö]ner|falafel|shawarma|gyro|hot ?dog|w[uü]rst|fast food|snack|street food|food truck"),
+    ("veggie", "Vegetarian", "#7CB342", r"vegetarian|vegan|plant.based"),
+]
+PICK_SWEETS = ("sweets", "Sweets & bakery", "#D81B60")
+PICK_FOOD = ("food", "Restaurant", "#8D6E63")
+PICK_KIND_TAGS = {"coffee": ("coffee", "Coffee", "#6D4C41"), "drinks": ("drinks", "Drinks", "#7E57C2"),
+                  "sights": ("sights", "Sights", "#1E88E5"), "shops": ("shops", "Shops", "#546E7A")}
+_CUISINE_RES = [(k, l, c, re.compile(w)) for k, l, c, w in PICK_CUISINES]
+
+
+def pick_tag(p):
+    """{key, label, color} for a place: its cuisine when it's food, else its kind (PICK_CUISINES above)."""
+    kind = PICK_KINDS.get(p.get("group"), "other")
+    cat = (p.get("category") or "").lower().replace("_", " ")
+    name = (p.get("name") or "").lower()
+    if kind in ("food", "coffee") and _SWEET.search(cat):
+        k, l, c = PICK_SWEETS
+    elif kind == "food":
+        hit = next((t for t in _CUISINE_RES if t[3].search(cat)), None) or next((t for t in _CUISINE_RES if t[3].search(name)), None)
+        k, l, c = hit[:3] if hit else PICK_FOOD
+    else:
+        k, l, c = PICK_KIND_TAGS.get(kind, ("other", "Place", "#546E7A"))
+    return {"key": k, "label": l, "color": c}
+
+
 def _favourite(p):
     """A local favourite (the badge): one LocalLane rated itself."""
     return bool(p.get("myRating"))
@@ -1687,7 +1720,7 @@ def nearby_picks(lat, lng, radius, hour, interests=(), saved=(), about="", use_a
                 "kind": PICK_KINDS.get(p.get("group"), "other"), "lat": p.get("lat"), "lng": p.get("lng"),
                 "walk": _walk_min(p.get("distance")), "rating": p.get("myRating") or p.get("rating"),
                 "reviews": p.get("ratingCount") or 0, "favourite": _favourite(p), "saved": p["slug"] in saved,
-                "peanut": bool(p.get("peanut")), "why": _text(ai_why if ai_why is not None else p.get("why") or _plain_why(p, likes, interests, hour), 70),
+                "peanut": bool(p.get("peanut")), "tag": pick_tag(p), "why": _text(ai_why if ai_why is not None else p.get("why") or _plain_why(p, likes, interests, hour), 70),
                 "photo": base + "/embed/listing-photo/" + quote(p["slug"]) + "?w=500"}
     pick_slugs = {p["slug"] for p in picks}
     return {"picks": [card(p, p.get("why")) for p in picks],

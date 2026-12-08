@@ -126,3 +126,29 @@ def test_the_ai_keeps_some_near_ones(planner, directory, monkeypatch):
     near = [p for p in d["picks"] if p["walk"] <= 10]
     assert len(near) >= 2 and all(p["why"] and p["why"] != "Far but great" for p in near)
     assert d["picks"][0]["walk"] <= 10
+
+
+def test_colours_by_cuisine_then_kind(planner):
+    tag = lambda **p: planner.pick_tag(p)["key"]
+    assert tag(group="food", category="austrian restaurant", name="Figlmüller") == "austrian"
+    assert tag(group="food", category="restaurant", name="Pizzeria Riva") == "italian"        # by name when the category is plain
+    assert tag(group="food", category="indian restaurant", name="Bella Bombay") == "indian"    # the category wins over the name
+    assert tag(group="food", category="ramen restaurant", name="Mochi") == "asian"
+    assert tag(group="food", category="hot dog stand", name="Bitzinger") == "street"
+    assert tag(group="food", category="vegetarian restaurant", name="TIAN") == "veggie"
+    assert tag(group="coffee", category="bakery", name="Aida") == "sweets"
+    assert tag(group="food", category="restaurant", name="Zum Schwarzen Kameel") == "food"
+    assert tag(group="coffee", category="cafe", name="Café Central") == "coffee"
+    assert tag(group="bars", category="cocktail bar", name="Loos") == "drinks"
+    assert tag(group="sights", category="museum", name="Albertina") == "sights"
+    colours = {planner.pick_tag(dict(group=g, category=c))["color"] for g, c in
+               [("food", "austrian restaurant"), ("food", "italian restaurant"), ("food", "indian restaurant"), ("food", "sushi"),
+                ("food", "burger"), ("food", "vegan"), ("food", "bakery"), ("food", "restaurant"), ("coffee", "cafe"),
+                ("bars", "bar"), ("sights", "museum"), ("shops", "store")]}
+    assert len(colours) == 12                                                                 # every one its own colour
+
+
+def test_cards_carry_their_colour(planner, directory):
+    area(directory)
+    d = planner.nearby_picks(48.2, 16.35, 1240, 13, use_ai=False)
+    assert all(p["tag"]["color"].startswith("#") and len(p["tag"]["color"]) == 7 for p in d["picks"] + d["more"])
