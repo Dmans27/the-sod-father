@@ -1470,7 +1470,8 @@ def api_walk_idea(key):
 PICK_WALK_M = 3219            # two miles of walking (was one mile, 1609)
 PICK_AREA_MAX_M = 2500
 PICK_COUNT = 8                # "For you"
-PICK_MORE = 40                # everything nearby, for the kind chips (Food, Coffee, ...)
+PICK_MORE = 60                # everything nearby, for the kind chips (Food, Coffee, ...) and the small dots on the map
+PICK_RINGS = (10, 25)         # minutes on foot: near you / a bit further / further out (the picks are spread across them)
 PICK_CACHE_S = 1800
 _pick_cache = {}
 
@@ -1509,6 +1510,49 @@ def _popular(p):
 
 def _walk_min(metres):
     return max(1, round((metres or 0) * 1.3 / 80))   # straight line x 1.3, at 80 m a minute
+
+
+def _ring(p):
+    """0: within a 10-minute walk, 1: within 25 minutes, 2: further out (PICK_RINGS)."""
+    w = _walk_min(p.get("distance"))
+    return 0 if w <= PICK_RINGS[0] else 1 if w <= PICK_RINGS[1] else 2
+
+
+def _spread_mix(ps, n):
+    """The best of ps (already best first), at most 3 of a kind, spread out from where you are: about 3 in 8
+    within a 10-minute walk, 3 in 8 within 25 minutes and the rest further out. A ring short of places is
+    filled from the others, so there are always n when there are n places."""
+    want = [round(n * 3 / 8), round(n * 3 / 8)]
+    want.append(n - sum(want))
+    out, taken, per, rings = [], set(), {}, [0, 0, 0]
+    for strict in (True, False):
+        for p in ps:
+            if len(out) >= n:
+                return out
+            kind = PICK_KINDS.get(p.get("group"), "other")
+            r = _ring(p)
+            if p["slug"] in taken or per.get(kind, 0) >= 3 or (strict and rings[r] >= want[r]):
+                continue
+            out.append(p); taken.add(p["slug"])
+            per[kind] = per.get(kind, 0) + 1
+            rings[r] += 1
+    return out
+
+
+def _keep_some_near(picks, cands, fill_why):
+    """At least 2 of the picks within a 10-minute walk when there are such places: the AI's lowest picks
+    further out make way for the best near ones it left out."""
+    want = min(2, sum(1 for c in cands if _ring(c) == 0))
+    chosen = {p["slug"] for p in picks}
+    near = [c for c in cands if _ring(c) == 0 and c["slug"] not in chosen]
+    while sum(1 for p in picks if _ring(p) == 0) < want and near:
+        far = [i for i, p in enumerate(picks) if _ring(p) > 0]
+        if not far:
+            break
+        picks.pop(far[-1])
+        c = near.pop(0)
+        picks.append(dict(c, why=fill_why(c)))
+    return picks
 
 
 def score_pick(p, likes, interests, saved, hour, radius):
@@ -1572,7 +1616,8 @@ def ai_pick_lines(cands, about, hour, count):
         lines.append(" · ".join(b for b in bits if b))
     system = ("You suggest places near someone on a walking map. Choose the " + str(count) + " places from the list that "
               "suit this person best right now (the local time matters: coffee in the morning, food at meal times, drinks "
-              "in the evening), with a good mix of kinds. Only choose from the list, by number. For each, write one short "
+              "in the evening), with a good mix of kinds, spread out from where they are: a few within about a 10-minute "
+              "walk, some a bit further, one or two further out. Only choose from the list, by number. For each, write one short "
               "line (at most 60 characters) saying why, using only the facts given and what the person likes. No made-up "
               'facts, no prices, no emoji. Reply with JSON: {"picks": [{"n": 3, "why": "..."}]} best first.')
     user = f"Local time: {hour}:00.\n" + (about + "\n" if about else "") + "Places:\n" + "\n".join(lines)
@@ -1620,19 +1665,9 @@ def nearby_picks(lat, lng, radius, hour, interests=(), saved=(), about="", use_a
         found.append(p)
     found.sort(key=lambda p: -p["score"])
 
-    # The code's "For you": the best of each kind first (at most 3 of a kind), so it isn't all cafés.
-    def mixed(ps, n):
-        out, per = [], {}
-        for p in ps:
-            kind = PICK_KINDS.get(p.get("group"), "other")
-            if per.get(kind, 0) < 3:
-                per[kind] = per.get(kind, 0) + 1
-                out.append(p)
-            if len(out) >= n:
-                break
-        return out
-
-    cands = mixed(found, 24)
+    # The code's "For you": the best of each kind (at most 3 of a kind, so it isn't all cafés), spread from
+    # near you to further out (_spread_mix). The AI chooses from these; at least 2 near ones stay in either way.
+    cands = _spread_mix(found, 24)
     picks = None
     if use_ai and len(cands) > PICK_COUNT // 2:
         try:
@@ -1640,10 +1675,12 @@ def nearby_picks(lat, lng, radius, hour, interests=(), saved=(), about="", use_a
         except Exception as exc:  # noqa: BLE001 -- the code's order is a fine answer too
             print("nearby picks: AI not used:", exc)
     if not picks:
-        picks = [dict(p, why=_plain_why(p, likes, interests, hour)) for p in cands[:PICK_COUNT]]
+        picks = [dict(p, why=_plain_why(p, likes, interests, hour)) for p in _spread_mix(found, PICK_COUNT)]
+    picks = _keep_some_near(picks, cands, lambda c: _plain_why(c, likes, interests, hour))
     for p in picks:
         if not p.get("why"):
             p["why"] = _plain_why(p, likes, interests, hour)
+    picks.sort(key=lambda p: p.get("distance") or 0)   # the list reads from you outwards
 
     def card(p, ai_why=None):
         return {"slug": p["slug"], "name": _text(p.get("name"), 80), "category": _text((p.get("category") or "").replace("_", " "), 40),
@@ -1654,7 +1691,8 @@ def nearby_picks(lat, lng, radius, hour, interests=(), saved=(), about="", use_a
                 "photo": base + "/embed/listing-photo/" + quote(p["slug"]) + "?w=500"}
     pick_slugs = {p["slug"] for p in picks}
     return {"picks": [card(p, p.get("why")) for p in picks],
-            "more": [card(p) for p in found[:PICK_MORE] if p["slug"] not in pick_slugs],
+            "more": [card(p) for p in sorted((p for p in found[:PICK_MORE + len(pick_slugs)] if p["slug"] not in pick_slugs),
+                                              key=lambda p: p.get("distance") or 0)][:PICK_MORE],
             "radius": round(radius), "total": len(found)}
 
 

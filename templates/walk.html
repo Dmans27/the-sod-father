@@ -1436,5 +1436,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=74" defer></script>
+<script src="/static/js/walk-planner.js?v=75" defer></script>
 {% endblock %}

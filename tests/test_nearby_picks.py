@@ -92,3 +92,37 @@ def test_endpoint_checks_and_stays_calm_offline(site):
     assert c.get("/api/nearby-picks?lat=x&lng=1").status_code == 400
     r = c.get("/api/nearby-picks?lat=48.2&lng=16.35&hour=9")   # tests can't reach the directory
     assert r.status_code == 503 and r.get_json()["ok"] is False
+
+
+def spread_area(directory):
+    # the best-rated places are all 1.5-2.5 km away; a few good ones are a short walk from you
+    far = [spot(f"far-{i}", g, dist=1600 + i * 80, rating=4.8) for i, g in enumerate(["coffee", "food", "bars", "sights", "food", "coffee", "bars", "sights"])]
+    mid = [spot(f"mid-{i}", g, dist=900 + i * 60, rating=4.5) for i, g in enumerate(["food", "coffee", "bars", "sights"])]
+    near = [spot(f"near-{i}", g, dist=150 + i * 60, rating=4.2) for i, g in enumerate(["coffee", "food", "bars", "sights"])]
+    directory.food = far + mid + near
+
+
+def test_picks_spread_from_you_outwards(planner, directory):
+    spread_area(directory)
+    d = planner.nearby_picks(48.2, 16.35, planner.PICK_WALK_M / 1.3, 13, use_ai=False)
+    walks = [p["walk"] for p in d["picks"]]
+    assert walks == sorted(walks)                                  # nearest first
+    assert sum(1 for w in walks if w <= 10) >= 3                   # some within a 10-minute walk...
+    assert any(10 < w <= 25 for w in walks) and any(w > 25 for w in walks)   # ...and further out too
+    more = [p["walk"] for p in d["more"]]
+    assert more == sorted(more)                                    # everything else, also from you outwards
+
+
+def test_the_ai_keeps_some_near_ones(planner, directory, monkeypatch):
+    spread_area(directory)
+    # the AI only picks far places: two of its lowest make way for the best near ones
+    def fake_post(path, payload, timeout=45):
+        lines = payload["messages"][1]["content"].splitlines()
+        far = [int(l.split(".")[0]) for l in lines if l[:1].isdigit() and "far-" in l.lower().replace(" ", "-")]
+        return {"choices": [{"message": {"content": json.dumps({"picks": [{"n": n, "why": "Far but great"} for n in far[:8]]})}}]}
+    monkeypatch.setattr(planner.ask_engine, "_post", fake_post, raising=False)
+    monkeypatch.setattr(planner.ask_engine, "chat_model", lambda: "test-model", raising=False)
+    d = planner.nearby_picks(48.2, 16.35, planner.PICK_WALK_M / 1.3, 13)
+    near = [p for p in d["picks"] if p["walk"] <= 10]
+    assert len(near) >= 2 and all(p["why"] and p["why"] != "Far but great" for p in near)
+    assert d["picks"][0]["walk"] <= 10

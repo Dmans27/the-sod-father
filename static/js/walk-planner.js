@@ -551,12 +551,18 @@
       .catch(function () { if (mine === picksSeq) { picks = { picks: [], more: [], error: true, where: at.where }; paintPicks(); } });
   }
   function queuePicks() { clearTimeout(picksTimer); picksTimer = setTimeout(loadPicks, 900); }
-  // The places the card lists go on the map as pins (mansfield:picks), so you can see where they are.
+  // The places go on the map (mansfield:picks), so you can see where they are, from you outwards: the ones
+  // the card lists as big pins, everything else nearby (the 2 miles) as small dots you can also tap.
   // Not while a walk is on the map; the map frame gets them again whenever it loads.
   var pickPins = [];
-  function sendPickPins(list) {
-    if (list) pickPins = list.filter(function (p) { return p && p.slug && isFinite(p.lat) && isFinite(p.lng); })
-      .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng }; });
+  function sendPickPins(list, all) {
+    if (list) {
+      var big = {};
+      list.forEach(function (p) { if (p && p.slug) big[p.slug] = true; });
+      var rest = (all || []).filter(function (p) { return p && p.slug && !big[p.slug]; });
+      pickPins = list.concat(rest).filter(function (p) { return p && p.slug && isFinite(p.lat) && isFinite(p.lng); })
+        .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng, small: !big[p.slug] }; });
+    }
     post({ type: 'mansfield:picks', picks: plan || root.classList.contains('has-walk') ? [] : pickPins });
   }
   function paintPicksLoading() {
@@ -620,7 +626,7 @@
       : (picks.where === 'me' ? 'Within a 2-mile walk of you' : 'Within a 2-mile walk of the middle of the map');
     lsAll.hidden = !(pickKind === 'all' && !pickAll && all.length > top.length);
     lsList.innerHTML = '';
-    sendPickPins(list);
+    sendPickPins(list, all);
     if (!list.length) {
       lsList.appendChild(el('li', 'lsheet__empty', picks.error ? 'Couldn’t load places right now. Move the map a little to try again.'
         : (picks.where === 'area' ? 'No LocalLane places inside that area yet. Try drawing a bigger one.'
