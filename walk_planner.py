@@ -1516,9 +1516,40 @@ PICK_KIND_TAGS = {"coffee": ("coffee", "Coffee", "#6D4C41"), "drinks": ("drinks"
 _CUISINE_RES = [(k, l, c, re.compile(w)) for k, l, c, w in PICK_CUISINES]
 
 
+_FOOD_WORDS = re.compile(r"kebab|kebap|d[oö]ner|falafel|shawarma|gyro|pizz|burger|sandwich|bagel|donut|doughnut|ice cream|gelat|"
+                         r"hot ?dog|w[uü]rst|noodle|ramen|sushi|taco|burrito|dumpling|snack bar|food court|\bdeli\b|takeaway|"
+                         r"fast food|barbecue|bbq|steak")
+
+
+def group_of(category):
+    """The directory's group for a category, for places that come without one (saved places): the same
+    rules as groupOf in the directory's map (embed_map.html)."""
+    c = (category or "").lower()
+    if "coffee" in c or "cafe" in c or "café" in c:
+        return "coffee"
+    if _FOOD_WORDS.search(c):
+        return "food"
+    if "bar" in c or "cocktail" in c:
+        return "bars"
+    if "wine" in c:
+        return "wine"
+    if "rooftop" in c:
+        return "rooftops"
+    if re.search(r"hotel|hostel|lodging|guest ?house|apartment|resort|\binn\b", c):
+        return "hotels"
+    if re.search(r"museum|gallery|sight|attraction|landmark|monument|palace|church|cathedral|castle|park|tourist", c):
+        return "sights"
+    if "shop" in c or "store" in c:
+        return "shops"
+    if "restaurant" in c or "food" in c or _SWEET.search(c):
+        return "food"
+    return "other"
+
+
 def pick_tag(p):
-    """{key, label, color} for a place: its cuisine when it's food, else its kind (PICK_CUISINES above)."""
-    kind = PICK_KINDS.get(p.get("group"), "other")
+    """{key, label, color} for a place: its cuisine when it's food, else its kind (PICK_CUISINES above).
+    A place without a group (a saved place) gets one from its category."""
+    kind = PICK_KINDS.get(p.get("group") or group_of(p.get("category")), "other")
     cat = (p.get("category") or "").lower().replace("_", " ")
     name = (p.get("name") or "").lower()
     if kind in ("food", "coffee") and _SWEET.search(cat):

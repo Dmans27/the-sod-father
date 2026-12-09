@@ -990,6 +990,13 @@
   .lsheet__title { margin: 0; font: 800 18px/1.25 var(--font-sans); letter-spacing: -0.01em; color: var(--ink-soft, #1f2522); }
   .lsheet__all { flex: 0 0 auto; border: 0; background: none; padding: 4px 0; color: var(--forest, #2f5e3a); font: 700 14px var(--font-sans); cursor: pointer; }
   .lsheet__all[hidden] { display: none; }
+  /* Saved: the pill with a bookmark, and Share on the card (a link that opens the list on the map) */
+  .lsheet__chip--saved svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+  .lsheet__share { display: inline-flex; align-items: center; gap: 6px; }
+  .lsheet__share svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+  .lsheet__share:disabled { opacity: 0.5; }
+  .lsheet__signin { margin-left: 4px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--forest, #2f5e3a); color: #fff;
+    font: 700 14px var(--font-sans); cursor: pointer; }
   .lsheet__sub { margin: 2px 18px 6px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
   .lsheet__list { list-style: none; margin: 0; padding: 0; }
   .lsheet__item { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 0; }
@@ -1369,6 +1376,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L15.8 4.8a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/><path d="M13.8 6.8l3.4 3.4"/><path d="M4 20l4.6-1.2"/></svg><span>Draw an area</span>
         </button>
         <button type="button" class="lsheet__chip is-on" data-kind="all" aria-pressed="true">For you</button>
+        <button type="button" class="lsheet__chip lsheet__chip--saved" data-kind="saved" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg>Saved</button>
         <button type="button" class="lsheet__chip" data-kind="food" aria-pressed="false">Food</button>
         <button type="button" class="lsheet__chip" data-kind="coffee" aria-pressed="false">Coffee</button>
         <button type="button" class="lsheet__chip" data-kind="drinks" aria-pressed="false">Drinks</button>
@@ -1378,6 +1386,7 @@
       <div class="lsheet__head">
         <h2 class="lsheet__title" id="lsheet-title">Picked for you nearby</h2>
         <button type="button" class="lsheet__all" id="lsheet-all" hidden>See all</button>
+        <button type="button" class="lsheet__all lsheet__share" id="lsheet-share" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v7.5h14V12"/></svg>Share</button>
       </div>
       <p class="lsheet__sub" id="lsheet-sub"></p>
       <ol class="lsheet__list" id="lsheet-list" aria-live="polite"></ol>
@@ -1438,5 +1447,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=77" defer></script>
+<script src="/static/js/walk-planner.js?v=78" defer></script>
 {% endblock %}

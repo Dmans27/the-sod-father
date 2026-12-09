@@ -510,6 +510,10 @@
       lsAll = document.getElementById('lsheet-all'), lsGrab = document.getElementById('lsheet-grab'),
       lsChips = document.getElementById('lsheet-chips');
   var picks = null, picksKey = '', picksSeq = 0, picksTimer = null, pickKind = 'all', pickAll = false;
+  // The Saved pill: your saved places in the city the map is over (/api/my-places), on the card and as pins,
+  // with Share (a short link that opens them on the map with the list).
+  var saved = null, savedSeq = 0, savedFitNext = false, pickFitYou = true;
+  var lsShare = document.getElementById('lsheet-share');
   var PICK_KINDS = { all: 'For you', food: 'Food', coffee: 'Coffee', drinks: 'Drinks', sights: 'Sights', shops: 'Shops' };
   var PICK_ART = { coffee: 'coffee', food: 'food', drinks: 'wine', sights: 'sights', shops: 'sweet', other: 'food' };
   function sheetState() { return lsheet ? lsheet.getAttribute('data-state') : ''; }
@@ -566,8 +570,8 @@
                                      color: p.tag && p.tag.color || '' }; });
     }
     var off = plan || root.classList.contains('has-walk');
-    post({ type: 'mansfield:picks', picks: off ? [] : pickPins, fit: !off && pickFitNext && sheetState() !== 'full' });
-    pickFitNext = false;
+    post({ type: 'mansfield:picks', picks: off ? [] : pickPins, fit: !off && pickFitNext && sheetState() !== 'full', you: pickFitYou });
+    pickFitNext = false; pickFitYou = true;
   }
   function paintPicksLoading() {
     if (!lsList) return;
@@ -601,7 +605,7 @@
     }
     var bits = [];
     if (p.category) bits.push(p.category.charAt(0).toUpperCase() + p.category.slice(1));
-    bits.push(p.walk + ' min walk');
+    if (p.walk) bits.push(p.walk + ' min walk');
     meta.appendChild(document.createTextNode(bits.join(' · ')));
     if (p.rating) { meta.appendChild(document.createTextNode(' · ')); meta.appendChild(el('b', '', '★ ' + Number(p.rating).toFixed(1))); }
     text.appendChild(name); text.appendChild(meta);
@@ -610,26 +614,33 @@
     open.setAttribute('aria-label', p.name + '. ' + bits.join(', ') + (p.why ? '. ' + p.why : ''));
     open.addEventListener('click', function () {   // the place's own card on the map, like tapping its pin
       hideCoach();
+      if (!p.slug) { if (p.directions) window.open(p.directions, '_blank', 'noopener'); return; }   // a saved place that isn't a listing
       post({ type: 'mansfield:show-listing', listing: p.slug, name: p.name || '', category: p.category || '',
              lat: p.lat, lng: p.lng, back: 'Back to the map' });
     });
     li.appendChild(open);
-    li.appendChild(stopSaveButton({ slug: p.slug }));
+    if (p.slug) li.appendChild(stopSaveButton({ slug: p.slug }));
     return li;
   }
-  function paintPicks() {
-    if (!lsList || !picks) return;
-    var top = picks.picks || [], all = top.concat(picks.more || []);
-    var counts = {};
-    all.forEach(function (p) { counts[p.kind] = (counts[p.kind] || 0) + 1; });
+  function paintChips(counts) {
     Array.prototype.forEach.call(lsChips.querySelectorAll('.lsheet__chip'), function (c) {
       var k = c.getAttribute('data-kind');
-      c.hidden = k !== 'all' && !counts[k];
+      if (counts) c.hidden = k !== 'all' && k !== 'saved' && !counts[k];
       var on = k === pickKind;
       c.classList.toggle('is-on', on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    if (pickKind !== 'all' && !counts[pickKind]) pickKind = 'all';
+  }
+  function paintPicks() {
+    if (!lsList) return;
+    if (pickKind === 'saved') { paintSaved(); return; }
+    if (lsShare) lsShare.hidden = true;
+    if (!picks) return;
+    var top = picks.picks || [], all = top.concat(picks.more || []);
+    var counts = {};
+    all.forEach(function (p) { counts[p.kind] = (counts[p.kind] || 0) + 1; });
+    paintChips(counts);
+    if (pickKind !== 'all' && !counts[pickKind]) { pickKind = 'all'; paintChips(counts); }
     var list = pickKind === 'all' ? (pickAll ? all : top) : all.filter(function (p) { return p.kind === pickKind; });
     lsTitle.textContent = pickKind !== 'all' ? PICK_KINDS[pickKind] + ' nearby' : (pickAll ? 'Everything nearby' : 'Picked for you nearby');
     lsSub.textContent = picks.where === 'area' ? 'Inside the area you drew'
@@ -645,11 +656,84 @@
     }
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
   }
+  // ── Saved ──
+  function walkFrom(p) {   // minutes on foot from you (or the middle of the map); none when it's far
+    var c = meLast ? [meLast.lng, meLast.lat] : (view ? view.center : null);
+    if (!c || !isFinite(p.lat) || !isFinite(p.lng)) return null;
+    var k = 111320, dx = (p.lng - c[0]) * k * Math.cos(c[1] * Math.PI / 180), dy = (p.lat - c[1]) * k;
+    var min = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) * 1.3 / 80));
+    return min <= 90 ? min : null;
+  }
+  function savedCards() {
+    return ((saved && saved.places) || []).map(function (p) {
+      var key = p.tag && p.tag.key;
+      return { slug: p.slug || '', name: p.name, category: p.category, lat: p.lat, lng: p.lng, photo: p.photo, tag: p.tag,
+               kind: ['coffee', 'drinks', 'sights', 'shops'].indexOf(key) >= 0 ? key : 'food', walk: walkFrom(p),
+               why: (p.address || '').split(',')[0], directions: p.directions };
+    });
+  }
+  function loadSaved() {
+    if (!READER.signedIn) { paintPicks(); return; }
+    var c = meLast && !movedByHand ? [meLast.lng, meLast.lat] : (view ? view.center : (meLast ? [meLast.lng, meLast.lat] : START.center));
+    var mine = ++savedSeq;
+    savedFitNext = true;
+    fetch('/api/my-places?lat=' + c[1].toFixed(5) + '&lng=' + c[0].toFixed(5), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (mine !== savedSeq) return;
+        if (d && d.signedIn === false) READER.signedIn = false;
+        saved = d && d.places ? d : { places: [], error: true };
+        if (pickKind === 'saved') paintPicks();
+      })
+      .catch(function () { if (mine === savedSeq) { saved = { places: [], error: true }; if (pickKind === 'saved') paintPicks(); } });
+  }
+  function paintSaved() {
+    paintChips(null);
+    lsAll.hidden = true;
+    lsTitle.textContent = 'Your saved places';
+    lsList.innerHTML = '';
+    if (!READER.signedIn) {
+      lsSub.textContent = 'Places you save show up here and on the map.';
+      if (lsShare) lsShare.hidden = true;
+      var li = el('li', 'lsheet__empty', 'Sign in to see your saved places. ');
+      var b = el('button', 'lsheet__signin', 'Sign in');
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        if (window.MansfieldSignIn) window.MansfieldSignIn(b, { title: 'Sign in to see your saved places', sub: 'Saved places show up here and on the map.' });
+        else location.href = '/account/login?next=' + encodeURIComponent(location.pathname + location.search);
+      });
+      li.appendChild(b);
+      lsList.appendChild(li);
+      sendPickPins([], []);
+      return;
+    }
+    if (!saved) { lsSub.textContent = ''; if (lsShare) lsShare.hidden = true; paintPicksLoading(); return; }
+    var list = savedCards();
+    lsSub.textContent = list.length ? (saved.city ? 'In ' + saved.city + ' · ' : '') + list.length + (list.length === 1 ? ' place' : ' places') : '';
+    if (lsShare) lsShare.hidden = list.filter(function (p) { return p.slug; }).length < 2;
+    pickFitNext = savedFitNext; pickFitYou = false; savedFitNext = false;   // the map shows your saved places (not you)
+    sendPickPins(list, []);
+    if (!list.length) {
+      lsList.appendChild(el('li', 'lsheet__empty', saved.error ? 'Couldn’t load your saved places right now. Tap Saved to try again.'
+        : 'No saved places' + (saved.city ? ' in ' + saved.city : '') + ' yet. Tap the bookmark on a place to save it.'));
+      return;
+    }
+    list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
+  }
+  if (lsShare) lsShare.addEventListener('click', function () {
+    var list = savedCards().filter(function (p) { return p.slug; });
+    var who = ((saved && saved.name) || '').split(' ')[0];
+    var title = (who ? who + '’s' : 'My') + ' saved places' + (saved && saved.city ? ' in ' + saved.city : '');
+    shareList(title, list, lsShare, function (t) { say(t.replace(/<[^>]+>/g, ''), false); });
+  });
   if (lsheet) {
     lsChips.addEventListener('click', function (e) {
       var c = e.target.closest('.lsheet__chip');
       if (!c) return;
+      var was = pickKind;
       pickKind = c.getAttribute('data-kind'); pickAll = false;
+      if (pickKind === 'saved') { saved = null; loadSaved(); }
+      else if (was === 'saved' && picks && picks.where === 'me' && !movedByHand) pickFitNext = true;   // back to you + the picks
       paintPicks();
       lsList.scrollIntoView && lsheet.querySelector('.lsheet__body').scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -2037,7 +2121,8 @@
     shareList((who === 'My' ? 'My' : who + '’s') + ' top ' + list.length + (mineData.city ? ' in ' + mineData.city : ''), list, btn);
   }
   // A short link (/w/...) that opens these places on the map in this order, then the share sheet.
-  function shareList(title, list, btn) {
+  function shareList(title, list, btn, tell) {
+    tell = tell || function (t, html) { if (html) mineNote.innerHTML = t; else mineNote.textContent = t; };
     btn.disabled = true;
     fetch('/api/walk-share', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': READER.csrf || '' },
@@ -2045,16 +2130,16 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         btn.disabled = false;
-        if (!d || !d.ok || !d.url) { mineNote.textContent = 'Couldn’t make a link right now. Please try again.'; return; }
+        if (!d || !d.ok || !d.url) { tell('Couldn’t make a link right now. Please try again.'); return; }
         var url = (window.SITE_URL || window.location.origin) + d.url;
         if (window.MansfieldNative && window.MansfieldNative.share && window.MansfieldNative.share(url, title)) return;
         if (navigator.share) { navigator.share({ title: title, url: url }).catch(function () {}); return; }
         try {
-          navigator.clipboard.writeText(url).then(function () { mineNote.innerHTML = '<b>Link copied.</b> Paste it anywhere to share your list.'; },
-                                                  function () { mineNote.textContent = url; });
-        } catch (e) { mineNote.textContent = url; }
+          navigator.clipboard.writeText(url).then(function () { tell('<b>Link copied.</b> Paste it anywhere to share your list.', true); },
+                                                  function () { tell(url); });
+        } catch (e) { tell(url); }
       })
-      .catch(function () { btn.disabled = false; mineNote.textContent = 'Couldn’t make a link right now. Please try again.'; });
+      .catch(function () { btn.disabled = false; tell('Couldn’t make a link right now. Please try again.'); });
   }
   if (mine) {
     var minePullX = null;

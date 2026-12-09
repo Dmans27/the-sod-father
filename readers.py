@@ -776,7 +776,9 @@ def my_places(reader_id, lat, lng, city=None, q=None):
     near = [r for r in rows if r["city"] == shown]
     near.sort(key=lambda r: (r["pos"] is None, r["pos"] if r["pos"] is not None else 0, r["created_at"]))
     peanut = _peanut_slugs([_listing_slug(r["listing_url"]) for r in near])
+    from walk_planner import pick_tag   # the same colours as the map's pins (here, not at the top: walk_planner imports this file)
     return [{
+        "tag": pick_tag({"category": r["category"], "name": r["name"]}),
         "key": r["place_key"], "name": r["name"], "category": r["category"], "address": r["address"],
         "photo": r["photo_url"], "slug": _listing_slug(r["listing_url"]), "lat": r["lat"], "lng": r["lng"],
         "peanut": _listing_slug(r["listing_url"]) in peanut,

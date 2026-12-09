@@ -152,3 +152,11 @@ def test_cards_carry_their_colour(planner, directory):
     area(directory)
     d = planner.nearby_picks(48.2, 16.35, 1240, 13, use_ai=False)
     assert all(p["tag"]["color"].startswith("#") and len(p["tag"]["color"]) == 7 for p in d["picks"] + d["more"])
+
+
+def test_colour_without_a_group(planner):
+    """Saved places only have a category: the group comes from it, the same way the directory's map does it."""
+    tag = lambda c, n="": planner.pick_tag({"category": c, "name": n})["key"]
+    assert tag("coffee_shop") == "coffee" and tag("cocktail bar") == "drinks" and tag("museum") == "sights"
+    assert tag("kebab shop") == "street" and tag("bakery") == "sweets" and tag("austrian restaurant") == "austrian"
+    assert planner.group_of("hotel") == "hotels" and planner.group_of("") == "other"

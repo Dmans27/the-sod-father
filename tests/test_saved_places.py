@@ -122,3 +122,14 @@ def test_walk_stop_when_directory_is_down(person):
     r = anna.post("/api/places/stop", {"slug": "figlmueller", "saved": True})
     assert r.status_code == 502
     assert "try again" in r.body["error"].lower()
+
+
+def test_saved_places_carry_their_pin_colour(person):
+    """The Saved pill on the map's card: each saved place comes with the same colour as its pin."""
+    anna = person("Anna")
+    save(anna, pin(1, "Kaffee Alt Wien"))                                   # coffee_shop
+    p = dict(pin(2, "Pizzeria Riva", lat=48.2010), category="restaurant")   # a plain restaurant, Italian by its name
+    save(anna, p)
+    tags = {x["name"]: x["tag"] for x in my_places(anna)["places"]}
+    assert tags["Kaffee Alt Wien"]["key"] == "coffee"
+    assert tags["Pizzeria Riva"]["key"] == "italian" and tags["Pizzeria Riva"]["color"].startswith("#")
