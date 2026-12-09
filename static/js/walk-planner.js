@@ -217,7 +217,7 @@
   var meCentered = false, movedByHand = false, mapLoaded = false;
   function centerOnMe() {
     // mapLoaded: the map page has finished loading (a message sent before that is lost).
-    if (HOTEL || meCentered || !meLast || !mapLoaded || plan || circle || movedByHand || !root.classList.contains('is-exploring')) return;   // a hotel guide stays at the hotel
+    if (HOTEL || window.SHARED_LIST || meCentered || !meLast || !mapLoaded || plan || circle || movedByHand || !root.classList.contains('is-exploring')) return;   // a hotel guide stays at the hotel
     meCentered = true;
     var at = { type: 'mansfield:center', lng: meLast.lng, lat: meLast.lat };
     post(at);
@@ -468,6 +468,7 @@
     Array.prototype.forEach.call(suggDots.children, function (d, k) { d.classList.toggle('is-on', k === i); });
   }, { passive: true });
   function loadSugg() {
+    if (window.SHARED_LIST) return;   // a shared list: no walk ideas
     var c = view ? view.center : (meLast ? [meLast.lng, meLast.lat] : START.center);
     if (!c) return;
     if (suggAt && Math.abs(suggAt[0] - c[0]) < 0.008 && Math.abs(suggAt[1] - c[1]) < 0.006) return;   // about 600 m: same cards
@@ -514,6 +515,9 @@
   // with Share (a short link that opens them on the map with the list).
   var saved = null, savedSeq = 0, savedFitNext = false, pickFitYou = true;
   var lsShare = document.getElementById('lsheet-share');
+  // A shared list (/l/<code>, walk_planner.list_shared): someone's saved places as pins with the list card and the
+  // kind pills; no picks, no walk ideas, the map doesn't move to you.
+  var SHARED_LIST = window.SHARED_LIST && Array.isArray(window.SHARED_LIST.places) ? window.SHARED_LIST : null;
   var PICK_KINDS = { all: 'For you', food: 'Food', coffee: 'Coffee', drinks: 'Drinks', sights: 'Sights', shops: 'Shops' };
   var PICK_ART = { coffee: 'coffee', food: 'food', drinks: 'wine', sights: 'sights', shops: 'sweet', other: 'food' };
   function sheetState() { return lsheet ? lsheet.getAttribute('data-state') : ''; }
@@ -533,7 +537,7 @@
     return c ? { c: c, where: 'map' } : null;
   }
   function loadPicks(force) {
-    if (!lsheet || plan) return;
+    if (!lsheet || plan || SHARED_LIST) return;
     var at = picksPlace();
     if (!at) return;
     // about 200 m: the same answer (the server keeps it for half an hour, so no new AI call either)
@@ -633,6 +637,7 @@
   }
   function paintPicks() {
     if (!lsList) return;
+    if (SHARED_LIST) { paintSharedList(); return; }
     if (pickKind === 'saved') { paintSaved(); return; }
     if (lsShare) lsShare.hidden = true;
     if (!picks) return;
@@ -656,6 +661,30 @@
     }
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
   }
+  // ── A shared list ──
+  function paintSharedList() {
+    var all = SHARED_LIST.places.map(function (p) { return Object.assign({}, p, { walk: walkFrom(p) }); });
+    var counts = {};
+    all.forEach(function (p) { counts[p.kind] = (counts[p.kind] || 0) + 1; });
+    if (pickKind !== 'all' && !counts[pickKind]) pickKind = 'all';
+    paintChips(counts);
+    var list = pickKind === 'all' ? all : all.filter(function (p) { return p.kind === pickKind; });
+    lsTitle.textContent = SHARED_LIST.title || 'Saved places';
+    var n = all.length + (all.length === 1 ? ' place' : ' places');
+    lsSub.textContent = (SHARED_LIST.owner ? 'Shared by ' + SHARED_LIST.owner + ' · ' : '')
+      + (pickKind === 'all' ? n : list.length + ' of ' + n);
+    lsAll.hidden = true;
+    if (lsShare) lsShare.hidden = true;
+    lsList.innerHTML = '';
+    sendPickPins(list, all);   // the kind on the pills as pins, the rest as small dots
+    list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
+    var made = el('li', 'lsheet__made', 'Made with LocalLane. ');
+    var a = el('a', '', 'Find places near you');
+    a.href = '/walk';
+    made.appendChild(a);
+    lsList.appendChild(made);
+  }
+
   // ── Saved ──
   function walkFrom(p) {   // minutes on foot from you (or the middle of the map); none when it's far
     var c = meLast ? [meLast.lng, meLast.lat] : (view ? view.center : null);
@@ -710,7 +739,7 @@
     if (!saved) { lsSub.textContent = ''; if (lsShare) lsShare.hidden = true; paintPicksLoading(); return; }
     var list = savedCards();
     lsSub.textContent = list.length ? (saved.city ? 'In ' + saved.city + ' · ' : '') + list.length + (list.length === 1 ? ' place' : ' places') : '';
-    if (lsShare) lsShare.hidden = list.filter(function (p) { return p.slug; }).length < 2;
+    if (lsShare) lsShare.hidden = !list.some(function (p) { return p.slug; });
     pickFitNext = savedFitNext; pickFitYou = false; savedFitNext = false;   // the map shows your saved places (not you)
     sendPickPins(list, []);
     if (!list.length) {
@@ -724,7 +753,9 @@
     var list = savedCards().filter(function (p) { return p.slug; });
     var who = ((saved && saved.name) || '').split(' ')[0];
     var title = (who ? who + '’s' : 'My') + ' saved places' + (saved && saved.city ? ' in ' + saved.city : '');
-    shareList(title, list, lsShare, function (t) { say(t.replace(/<[^>]+>/g, ''), false); });
+    // a list link (/l/...): the places pinned with the list card and the kind pills, not a walk
+    shareVia('/api/list-share', { title: title, slugs: list.map(function (p) { return p.slug; }) }, title, lsShare,
+             function (t) { say(t.replace(/<[^>]+>/g, ''), false); });
   });
   if (lsheet) {
     lsChips.addEventListener('click', function (e) {
@@ -732,7 +763,8 @@
       if (!c) return;
       var was = pickKind;
       pickKind = c.getAttribute('data-kind'); pickAll = false;
-      if (pickKind === 'saved') { saved = null; loadSaved(); }
+      if (SHARED_LIST) { pickFitNext = true; pickFitYou = false; }   // fit the map to this kind's pins
+      else if (pickKind === 'saved') { saved = null; loadSaved(); }
       else if (was === 'saved' && picks && picks.where === 'me' && !movedByHand) pickFitNext = true;   // back to you + the picks
       paintPicks();
       lsList.scrollIntoView && lsheet.querySelector('.lsheet__body').scrollTo({ top: 0, behavior: 'smooth' });
@@ -797,6 +829,13 @@
     input.addEventListener('focus', function () { if (sheetState() === 'full') setSheet('half'); });
     // the card's height, for the page (--lsheet-h) and, once it has settled, for the map (sendInsets: bottom)
     var insetTimer = null;
+    if (SHARED_LIST) {   // open on the list: the pills say All / Food / Coffee ..., the map fits the pins
+      var allChip = lsChips.querySelector('[data-kind="all"]');
+      if (allChip) allChip.textContent = 'All';
+      setSheet('half');
+      pickFitNext = true; pickFitYou = false;
+      setTimeout(paintPicks, 0);   // once the whole script has run (the rows' bookmark icon is set further down)
+    }
     if (window.ResizeObserver) new ResizeObserver(function () {
       sheetHeight();
       clearTimeout(insetTimer);
@@ -2122,11 +2161,15 @@
   }
   // A short link (/w/...) that opens these places on the map in this order, then the share sheet.
   function shareList(title, list, btn, tell) {
+    shareVia('/api/walk-share', { title: title, stops: list.map(function (p) { return { slug: p.slug, name: p.name }; }) }, title, btn, tell);
+  }
+  // Make a short link (path answers {ok, url}) and open the share sheet with it (or copy it).
+  function shareVia(path, body, title, btn, tell) {
     tell = tell || function (t, html) { if (html) mineNote.innerHTML = t; else mineNote.textContent = t; };
     btn.disabled = true;
-    fetch('/api/walk-share', { method: 'POST', credentials: 'same-origin',
+    fetch(path, { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': READER.csrf || '' },
-      body: JSON.stringify({ title: title, stops: list.map(function (p) { return { slug: p.slug, name: p.name }; }) }) })
+      body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         btn.disabled = false;
@@ -2296,7 +2339,10 @@
       if (compassOn) post({ type: 'mansfield:compass', on: true });
       if (circle && circle.polygon) post({ type: 'mansfield:area-set', polygon: circle.polygon });
       else if (circle) post({ type: 'mansfield:circle-set', center: circle.center, radius: circle.radius });
-      if (pickPins.length && !plan) { sendPickPins(); setTimeout(sendPickPins, 1200); }   // the map may still be starting
+      if (pickPins.length && !plan) {   // the map may still be starting
+        var fitShared = function () { if (SHARED_LIST) { pickFitNext = true; pickFitYou = false; } sendPickPins(); };
+        fitShared(); setTimeout(fitShared, 1200);
+      }
       if (kind !== 'walk' || !plan) return;
       var tries = 0;
       var stops = plan.stops.map(function (s) { return { listing: s.slug, name: s.name }; });

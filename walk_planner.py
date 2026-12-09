@@ -1139,6 +1139,145 @@ def walk_shared(code):
                            active_category=None, shared=shared)
 
 
+# ── Shared lists (the Saved pill's Share) ─────────────────────────────────
+# /l/<code>: someone's saved places as pins on the map (each with its icon and colour) and the list card
+# under them, with the kind pills (All, Food, Coffee, ...). No route: nothing is mapped out. The list is
+# built on the server from places the person really saved (never from what the page sends), so a link
+# can't carry anything else.
+
+_list_shares_ready = False
+LIST_SHARE_MAX = 60
+
+
+def _list_shares_table():
+    global _list_shares_ready
+    if _list_shares_ready:
+        return
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS list_shares (
+            code        TEXT PRIMARY KEY,
+            title       TEXT NOT NULL,
+            owner       TEXT,
+            places_json TEXT NOT NULL,
+            reader_id   TEXT,
+            created_at  TEXT NOT NULL,
+            opens       INTEGER NOT NULL DEFAULT 0
+        )""")
+    _list_shares_ready = True
+
+
+@walk_bp.post("/api/list-share")
+def list_share():
+    """{title, slugs: [...]} (the reader's saved places, in the card's order) -> {ok, url: /l/<code>}."""
+    reader = current_reader()
+    if not reader:
+        return jsonify(ok=False, error="sign_in"), 401
+    if not _csrf_ok():
+        return jsonify(ok=False, error="Your session expired. Reload the page and try again."), 403
+    data = request.get_json(silent=True) or {}
+    title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()[:120] or "Saved places"
+    slugs = []
+    for x in data.get("slugs") or []:
+        x = str(x or "")
+        if _SLUG_RE.match(x) and x not in slugs:
+            slugs.append(x)
+    from readers import _listing_slug
+    rows = db.query("SELECT name, category, address, lat, lng, listing_url FROM saved_places WHERE reader_id = :r", r=reader["id"])
+    mine = {}
+    for r in rows:
+        slug = _listing_slug(r["listing_url"])
+        if slug and slug not in mine:
+            mine[slug] = r
+    places = []
+    for slug in slugs[:LIST_SHARE_MAX]:
+        r = mine.get(slug)
+        if r is None:
+            continue   # not one of theirs: left out
+        places.append({"slug": slug, "name": _text(r["name"], 80), "category": _text((r["category"] or "").replace("_", " "), 40),
+                       "street": _text((r["address"] or "").split(",")[0], 80),
+                       "lat": round(float(r["lat"]), 6), "lng": round(float(r["lng"]), 6)})
+    if not places:
+        return jsonify(ok=False, error="Save a place first, then share your list."), 400
+    owner = _text((reader.get("display_name") or "").split(" ")[0], 40)
+    raw = json.dumps([reader["id"], title, [p["slug"] for p in places]], separators=(",", ":"))
+    code = hashlib.sha1(raw.encode()).hexdigest()[:10]
+    try:
+        _list_shares_table()
+        if not db.query_one("SELECT code FROM list_shares WHERE code = :c", c=code):
+            db.execute("INSERT INTO list_shares (code, title, owner, places_json, reader_id, created_at, opens) "
+                       "VALUES (:c, :t, :o, :p, :r, :at, 0)",
+                       c=code, t=title, o=owner, p=json.dumps(places), r=reader["id"], at=db.now_iso())
+    except Exception as exc:  # noqa: BLE001
+        print("walk: could not save a list share:", exc)
+        return jsonify(ok=False, error="Couldn't make a link right now. Please try again."), 500
+    return jsonify(ok=True, url="/l/" + code)
+
+
+def _list_row(code):
+    if not re.match(r"^[0-9a-f]{10}$", code or ""):
+        return None
+    try:
+        _list_shares_table()
+        return db.query_one("SELECT code, title, owner, places_json FROM list_shares WHERE code = :c", c=code)
+    except Exception as exc:  # noqa: BLE001
+        print("walk: could not load a list share:", exc)
+        return None
+
+
+@walk_bp.get("/l/<code>")
+def list_shared(code):
+    row = _list_row(code)
+    if not row:
+        abort(404)
+    try:
+        db.execute("UPDATE list_shares SET opens = opens + 1 WHERE code = :c", c=code)
+    except Exception:  # noqa: BLE001
+        pass
+    base = directory_url()
+    cards = []
+    for p in json.loads(row["places_json"]):
+        tag = pick_tag({"category": p.get("category"), "name": p.get("name")})
+        cards.append({"slug": p["slug"], "name": p.get("name") or "", "category": p.get("category") or "",
+                      "kind": PICK_KINDS.get(group_of(p.get("category")), "other"), "lat": p.get("lat"), "lng": p.get("lng"),
+                      "tag": tag, "why": p.get("street") or "",
+                      "photo": (base + "/embed/listing-photo/" + quote(p["slug"]) + "?w=500") if base else ""})
+    names = [c["name"] for c in cards if c["name"]]
+    summary = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    shared_list = {
+        "code": row["code"], "title": row["title"], "owner": row["owner"] or "", "places": cards,
+        "description": f"{len(cards)} place{'' if len(cards) == 1 else 's'} on a map" + (f": {summary}." if summary else ".")
+                       + " Shared on LocalLane.",
+    }
+    return render_template("walk.html", directory=base, categories=CATEGORIES, active_category=None,
+                           shared=None, shared_list=shared_list)
+
+
+_list_cards_png = {}
+
+
+@walk_bp.get("/og/list/<code>.png")
+def list_share_card(code):
+    """The link-preview picture for a shared list: its name, the first places and their pins (no route)."""
+    png = _list_cards_png.get(code)
+    if png is None:
+        row = _list_row(code)
+        if not row:
+            abort(404)
+        places = json.loads(row["places_json"])
+        from seo import list_card, _host
+        colours = [pick_tag({"category": p.get("category"), "name": p.get("name")})["color"] for p in places]
+        coords = [(p["lng"], p["lat"]) for p in places if p.get("lat") is not None and p.get("lng") is not None]
+        kicker = f"{len(places)} place{'' if len(places) == 1 else 's'}" + (f" from {row['owner']}" if row["owner"] else "")
+        png = list_card(row["title"], [p.get("name") or "" for p in places], colours, kicker, coords,
+                        footer="Open it on the map at " + _host())
+        if len(_list_cards_png) > 500:
+            _list_cards_png.clear()
+        _list_cards_png[code] = png
+    resp = Response(png, mimetype="image/png")
+    resp.headers["Cache-Control"] = "public, max-age=604800"
+    return resp
+
+
 # ── What readers do with walks (the signals for the weekly feed) ───────────
 # One row per thing a reader did: planned a walk, asked for something the
 # directory doesn't have, saved / shared / started a walk, opened a shared

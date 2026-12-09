@@ -261,8 +261,9 @@ PAPER, INK, FOREST, MATCHA, BAMBOO, KICKER = "#f6f3ec", "#1f2522", "#2f5e3a", "#
 _SAMPLE_ROUTE = [(0.16, 0.80), (0.48, 0.52), (0.78, 0.20)]   # the default card's example walk
 
 
-def _map_panel(img, box, points, area=None):
-    """A light paper map with streets, a park and the river, the route and numbered stops (points 0..1 in the box)."""
+def _map_panel(img, box, points, area=None, colors=None):
+    """A light paper map with streets, a park and the river, the route and numbered stops (points 0..1 in the box).
+    With colors (one per point): just a pin in each colour, no route and no numbers (a shared list)."""
     from PIL import Image, ImageDraw, ImageFilter
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
@@ -284,13 +285,18 @@ def _map_panel(img, box, points, area=None):
         for k in range(len(ring) - 1):
             if k % 2 == 0:
                 d.line([ring[k], ring[k + 1]], fill=FOREST, width=3)
-    if len(pts) > 1:
+    if len(pts) > 1 and not colors:
         glow = Image.new("L", (w, h), 0)   # a soft matcha glow under the route
         ImageDraw.Draw(glow).line(pts, fill=190, width=26, joint="curve")
         panel.paste(Image.new("RGB", (w, h), MATCHA), (0, 0), glow.filter(ImageFilter.GaussianBlur(7)))
         d = ImageDraw.Draw(panel)
         d.line(pts, fill="#ffffff", width=14, joint="curve")
         d.line(pts, fill=FOREST, width=8, joint="curve")
+    if colors:
+        for (px, py), c in list(zip(pts, colors))[:40]:
+            d.ellipse([px - 17, py - 17, px + 17, py + 17], fill="#ffffff")
+            d.ellipse([px - 13, py - 13, px + 13, py + 13], fill=c)
+        pts = []
     num = _font(24, sans=True)
     for i, (px, py) in enumerate(pts[:9]):
         d.ellipse([px - 25, py - 25, px + 25, py + 25], fill="#ffffff")
@@ -358,6 +364,46 @@ def walk_card(title, stops, kicker, coords=None, area=None, footer=""):
         both = _normalise(list(coords) + list(area))
         pts, ring = both[:len(coords)], both[len(coords):]
     _map_panel(img, (650, 40, 1160, 590), pts, ring)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
+def list_card(title, names, colors, kicker, coords=None, footer=""):
+    """1200x630 PNG for a shared list: brand, kicker, title and the first places (each with its colour) on
+    the left; the places as coloured pins on the right (no route)."""
+    from PIL import Image, ImageDraw
+    w, h = 1200, 630
+    img = Image.new("RGB", (w, h), PAPER)
+    d = ImageDraw.Draw(img)
+    brand = _font(46)
+    d.text((64, 52), "Local", font=brand, fill=INK)
+    d.text((64 + d.textlength("Local", font=brand), 52), "Lane", font=brand, fill="#5e9a4c")
+    y = 136
+    if kicker:
+        d.text((66, y), kicker.upper(), font=_font(21, sans=True), fill=KICKER)
+        y += 40
+    size = 54 if len(title) < 34 else 44
+    tfont = _font(size)
+    for line in _wrap(d, title, tfont, 520, 3):
+        d.text((64, y), line, font=tfont, fill=INK)
+        y += int(size * 1.18)
+    y += 14
+    sfont = _font(24, sans=True)
+    shown = 0
+    for name, c in zip(names[:5], colors[:5]):
+        if y > h - 110:
+            break
+        d.ellipse([68, y + 7, 90, y + 29], fill=c)
+        d.text((108, y + 3), _wrap(d, name, sfont, 470, 1)[0] if name else "", font=sfont, fill=INK)
+        y += 46
+        shown += 1
+    if len(names) > shown and y <= h - 110:
+        d.text((108, y + 2), f"+ {len(names) - shown} more", font=_font(21, sans=True), fill="#6e7570")
+    if footer:
+        d.text((66, h - 64), footer, font=_font(20, sans=True), fill=FOREST)
+    pts = _normalise(coords) if coords else [(0.5, 0.5)]
+    _map_panel(img, (650, 40, 1160, 590), pts, None, colors[:len(pts)] if coords else ["#2f5e3a"])
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     return buf.getvalue()

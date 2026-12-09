@@ -133,3 +133,52 @@ def test_saved_places_carry_their_pin_colour(person):
     tags = {x["name"]: x["tag"] for x in my_places(anna)["places"]}
     assert tags["Kaffee Alt Wien"]["key"] == "coffee"
     assert tags["Pizzeria Riva"]["key"] == "italian" and tags["Pizzeria Riva"]["color"].startswith("#")
+
+
+# ── Sharing the Saved list (/l/<code>): pins and the list card, no route ──
+def test_share_saved_list_opens_as_pins_and_a_list(person, guest):
+    anna = person("Anna")
+    save(anna, pin(1, "Kaffee Alt Wien"))
+    save(anna, dict(pin(2, "Pizzeria Riva", lat=48.2010), category="restaurant"))
+    r = anna.post("/api/list-share", {"title": "Anna’s saved places in Vienna", "slugs": ["pizzeria-riva", "kaffee-alt-wien"]})
+    assert r.status_code == 200 and r.body["url"].startswith("/l/")
+    page = guest.get(r.body["url"])                                    # anyone with the link, signed in or not
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200 and "window.SHARED_LIST" in html and "window.SHARED_WALK" not in html
+    assert "is-shared-list" in html and "Anna’s saved places in Vienna — LocalLane" in html
+    assert "/og/list/" in html                                         # the link preview: pins, not a route
+    import json, re
+    data = json.loads(re.search(r"window\.SHARED_LIST = (\{.*?\});</script>", html, re.S).group(1))
+    assert [p["name"] for p in data["places"]] == ["Pizzeria Riva", "Kaffee Alt Wien"]   # the card's order
+    assert data["places"][0]["tag"]["key"] == "italian" and data["places"][1]["kind"] == "coffee"
+    assert data["owner"] == "Anna"
+
+
+def test_a_shared_list_only_carries_your_own_saved_places(person):
+    anna, ben = person("Anna"), person("Ben")
+    save(anna, pin(1, "Kaffee Alt Wien"))
+    save(ben, pin(2, "Ben's Secret Bar"))
+    # Anna can't put Ben's place (or anything else) in her link
+    r = anna.post("/api/list-share", {"title": "Mine", "slugs": ["ben's-secret-bar", "bens-secret-bar", "kaffee-alt-wien", "nope"]})
+    assert r.status_code == 200
+    page = anna.client.get(r.body["url"]).get_data(as_text=True)
+    assert "Kaffee Alt Wien" in page and "Secret Bar" not in page
+    # nothing of hers: no link
+    assert anna.post("/api/list-share", {"title": "x", "slugs": ["nope"]}).status_code == 400
+
+
+def test_list_share_needs_sign_in_and_csrf(person, guest):
+    anna = person("Anna")
+    save(anna, pin(1, "Kaffee Alt Wien"))
+    assert guest.post("/api/list-share", json={"slugs": ["kaffee-alt-wien"]}).status_code == 401
+    assert anna.post("/api/list-share", {"slugs": ["kaffee-alt-wien"]}, csrf=False).status_code == 403
+    assert anna.client.get("/l/0000000000").status_code == 404 and anna.client.get("/l/not-a-code").status_code == 404
+
+
+def test_list_share_preview_picture(person):
+    anna = person("Anna")
+    save(anna, pin(1, "Kaffee Alt Wien"))
+    save(anna, pin(2, "Café Sperl", lat=48.1990))
+    url = anna.post("/api/list-share", {"title": "Coffee", "slugs": ["kaffee-alt-wien", "café-sperl", "cafe-sperl"]}).body["url"]
+    png = anna.client.get("/og/list/" + url.rsplit("/", 1)[1] + ".png")
+    assert png.status_code == 200 and png.mimetype == "image/png" and png.data[:8] == b"\x89PNG\r\n\x1a\n"

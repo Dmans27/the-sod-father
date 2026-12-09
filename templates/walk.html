@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if shared %}{{ shared.title }} — LocalLane{% else %}Plan a walk — LocalLane{% endif %}{% endblock %}
+{% block title %}{% if shared %}{{ shared.title }} — LocalLane{% elif shared_list %}{{ shared_list.title }} — LocalLane{% else %}Plan a walk — LocalLane{% endif %}{% endblock %}
 {% block body_class %}walk-page{% endblock %}
 {# A shared walk (/w/<code>): the link preview says what the walk is. #}
 {% block seo %}{% if shared %}
@@ -13,6 +13,18 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:image" content="{{ site_base() }}/og/walk/{{ shared.code }}.png">
+  <meta name="twitter:card" content="summary_large_image">
+{% elif shared_list %}{# A shared list (/l/<code>): someone's saved places, pinned, with the list card #}
+  <meta name="description" content="{{ shared_list.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LocalLane">
+  <meta property="og:title" content="{{ shared_list.title }} · on LocalLane">
+  <meta property="og:description" content="{{ shared_list.description }}">
+  <meta property="og:url" content="{{ site_base() }}/l/{{ shared_list.code }}">
+  <meta property="og:image" content="{{ site_base() }}/og/list/{{ shared_list.code }}.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:image" content="{{ site_base() }}/og/list/{{ shared_list.code }}.png">
   <meta name="twitter:card" content="summary_large_image">
 {% else %}{{ super() }}{% endif %}{% endblock %}
 {% block head %}
@@ -991,6 +1003,13 @@
   .lsheet__all { flex: 0 0 auto; border: 0; background: none; padding: 4px 0; color: var(--forest, #2f5e3a); font: 700 14px var(--font-sans); cursor: pointer; }
   .lsheet__all[hidden] { display: none; }
   /* Saved: the pill with a bookmark, and Share on the card (a link that opens the list on the map) */
+  /* A shared list (/l/<code>): just the map, the pins and the list card with its kind pills. Nothing else. */
+  #walkplan.is-shared-list #walkplan-ask, #walkplan.is-shared-list .lsheet__draw, #walkplan.is-shared-list .lsheet__chip--saved,
+  #walkplan.is-shared-list #walkplan-sugg, #walkplan.is-shared-list .walkplan__pull, #walkplan.is-shared-list #walkplan-intro,
+  #walkplan.is-shared-list .walkplan__tools, #walkplan.is-shared-list .walkplan__coach, #walkplan.is-shared-list #walkplan-msg { display: none !important; }
+  #walkplan.is-shared-list .lsheet__chips { padding-top: 4px; }
+  .lsheet__made { list-style: none; padding: 18px 18px 8px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
+  .lsheet__made a { color: var(--forest, #2f5e3a); font-weight: 700; }
   .lsheet__chip--saved svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
   .lsheet__share { display: inline-flex; align-items: center; gap: 6px; }
   .lsheet__share svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
@@ -1055,7 +1074,7 @@
 {% block content %}
 {# "Plan a walk": ask (typed or spoken) and get a walking route from the directory.
    static/js/walk-planner.js does the work; walk_planner.py plans the walk. #}
-<div class="walkplan is-idle{% if hotel %} is-hotel{% endif %}" id="walkplan" data-directory="{{ directory }}">
+<div class="walkplan is-idle{% if hotel %} is-hotel{% endif %}{% if shared_list %} is-shared-list{% endif %}" id="walkplan" data-directory="{{ directory }}">
   <iframe class="walkplan__map" id="walkplan-map" title="Map of your walk" hidden
           referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; geolocation; accelerometer; gyroscope; magnetometer"
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
@@ -1438,6 +1457,7 @@
 </script>
 {% endif %}
 {% if shared %}<script>window.SHARED_WALK = {{ shared | tojson }};</script>{% endif %}
+{% if shared_list %}<script>window.SHARED_LIST = {{ shared_list | tojson }};</script>{% endif %}
 {% include "_community_ui.html" %}
 {% include "_footprints_ui.html" %}
 {% include "_walk_sheet.html" %}
@@ -1447,5 +1467,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=78" defer></script>
+<script src="/static/js/walk-planner.js?v=79" defer></script>
 {% endblock %}
