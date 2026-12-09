@@ -546,6 +546,7 @@
         if (mine !== picksSeq) return;
         picks = d && d.ok ? d : { picks: [], more: [], error: true };
         picks.where = at.where;
+        pickFitNext = at.where === 'me' && !movedByHand;
         paintPicks();
       })
       .catch(function () { if (mine === picksSeq) { picks = { picks: [], more: [], error: true, where: at.where }; paintPicks(); } });
@@ -554,7 +555,7 @@
   // The places go on the map (mansfield:picks), so you can see where they are, from you outwards: the ones
   // the card lists as big pins, everything else nearby (the 2 miles) as small dots you can also tap.
   // Not while a walk is on the map; the map frame gets them again whenever it loads.
-  var pickPins = [];
+  var pickPins = [], pickFitNext = false;
   function sendPickPins(list, all) {
     if (list) {
       var big = {};
@@ -564,7 +565,9 @@
         .map(function (p) { return { listing: p.slug, name: p.name || '', category: p.category || '', lat: p.lat, lng: p.lng, small: !big[p.slug],
                                      color: p.tag && p.tag.color || '' }; });
     }
-    post({ type: 'mansfield:picks', picks: plan || root.classList.contains('has-walk') ? [] : pickPins });
+    var off = plan || root.classList.contains('has-walk');
+    post({ type: 'mansfield:picks', picks: off ? [] : pickPins, fit: !off && pickFitNext && sheetState() !== 'full' });
+    pickFitNext = false;
   }
   function paintPicksLoading() {
     if (!lsList) return;
@@ -708,7 +711,13 @@
       if (!w) queuePicks();
     }).observe(root, { attributes: true, attributeFilter: ['class'] });
     input.addEventListener('focus', function () { if (sheetState() === 'full') setSheet('half'); });
-    if (window.ResizeObserver) new ResizeObserver(sheetHeight).observe(lsheet);
+    // the card's height, for the page (--lsheet-h) and, once it has settled, for the map (sendInsets: bottom)
+    var insetTimer = null;
+    if (window.ResizeObserver) new ResizeObserver(function () {
+      sheetHeight();
+      clearTimeout(insetTimer);
+      insetTimer = setTimeout(sendInsets, 260);
+    }).observe(lsheet);
     sheetHeight();
     // Drawing: Cancel leaves the map as it was
     document.getElementById('lsheet-draw-cancel').addEventListener('click', function () {
@@ -2228,8 +2237,19 @@
       var tab = document.getElementById('walkplan-pull');
       var tabOn = !!tab && window.innerWidth > 640 && root.classList.contains('tabs-on') && !root.classList.contains('map-used') && !root.classList.contains('is-walking');
       // side: 0 -- the account button now lives in the top pill, not the map's top-right corner.
-      post({ type: 'mansfield:insets', top: shown ? Math.round(toolsEl.getBoundingClientRect().bottom + 6) : 0,
-             side: 0, left: tabOn ? 34 : 0 });
+      var ins = { type: 'mansfield:insets', top: shown ? Math.round(toolsEl.getBoundingClientRect().bottom + 6) : 0,
+                  side: 0, left: tabOn ? 34 : 0 };
+      // bottom: how much of the map the card covers, so the map keeps you and the pins in the part above it
+      // (and recentres when the card is pulled down). Left as it was while the card is full, hidden behind a
+      // place's card, or while drawing, so the map doesn't jump under your finger; 0 while a walk is on the map.
+      if (lsheet && frame) {
+        var cls = root.classList;
+        if (cls.contains('has-walk') || plan) ins.bottom = 0;
+        else if (!cls.contains('has-panel') && !cls.contains('is-drawing') && sheetState() !== 'full') {
+          ins.bottom = Math.max(0, Math.round(frame.getBoundingClientRect().bottom - lsheet.getBoundingClientRect().top));
+        }
+      }
+      post(ins);
     });
   }
   window.addEventListener('resize', function () { if (typeof paintArea === 'function') paintArea(); else sendInsets(); });
