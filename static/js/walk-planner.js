@@ -1487,20 +1487,51 @@
     } else {
       mineNote.textContent = '';
     }
+    // Each route is a small card: its name, its stops and Open on map; Share and ⋯ (everything else) beside the name.
+    var ICON_SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v7.5h14V12"/></svg>';
+    var ICON_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+    var openMenu = null;   // the card whose ⋯ list is open (one at a time)
     myRoutes.forEach(function (rt) {
       var li = el('li', 'walkplan__route');
-      li.appendChild(el('p', 'walkplan__route-title', rt.title));
-      li.appendChild(el('p', 'walkplan__route-stops', rt.stops.length + ' stops · ' + rt.stops.map(function (x) { return x.name; }).join(' → ')));
-      var acts = el('div', 'walkplan__route-actions');
+      var head = el('div', 'walkplan__route-head');
+      head.appendChild(el('p', 'walkplan__route-title', rt.title));
+      function iconBtn(cls, svg, label, fn) {
+        var b = el('button', 'walkplan__route-icon ' + cls);
+        b.type = 'button';
+        b.innerHTML = svg;   // fixed icons only
+        b.setAttribute('aria-label', label);
+        b.title = label;
+        b.addEventListener('click', function (e) { e.stopPropagation(); fn(b); });
+        head.appendChild(b);
+        return b;
+      }
+      iconBtn('', ICON_SHARE, 'Share ' + rt.title, function (b) { shareList(rt.title, rt.stops, b); });
+      var more = iconBtn('is-more', ICON_MORE, 'More for ' + rt.title, function () {
+        var open = !li.classList.contains('is-open');
+        if (openMenu && openMenu !== li) { openMenu.classList.remove('is-open'); openMenu.querySelector('.is-more').setAttribute('aria-expanded', 'false'); }
+        li.classList.toggle('is-open', open);
+        more.setAttribute('aria-expanded', open ? 'true' : 'false');
+        openMenu = open ? li : null;
+      });
+      more.setAttribute('aria-expanded', 'false');
+      li.appendChild(head);
+      var names = rt.stops.map(function (x) { return x.name; });
+      li.appendChild(el('p', 'walkplan__route-stops', rt.stops.length + ' stops · ' + names.join(' → ')));
+      var open = el('button', 'walkplan__route-open', 'Open on map');
+      open.type = 'button';
+      open.addEventListener('click', function () { openRoute(rt); });
+      li.appendChild(open);
+      // ⋯: the rest, as a short list inside the card
+      var menu = el('div', 'walkplan__route-menu');
+      menu.setAttribute('role', 'menu');
       function act(label, cls, fn) {
         var b = el('button', cls || '', label);
         b.type = 'button';
+        b.setAttribute('role', 'menuitem');
         b.addEventListener('click', function () { fn(b); });
-        acts.appendChild(b);
+        menu.appendChild(b);
       }
-      act('Open on map', 'is-primary', function () { openRoute(rt); });
-      act('Share', '', function (b) { shareList(rt.title, rt.stops, b); });
-      act('Post to feed', 'is-post', function () { postToFeed(rt, 'route'); });
+      act('Post to feed', '', function () { postToFeed(rt, 'route'); });
       act('Plan with friends', '', function () {   // a group map that starts with this route's stops
         groupNew = { title: rt.title, picks: [], stops: rt.stops.map(function (x) { return { slug: x.slug, name: x.name }; }) };
         mineView = 'groups';
@@ -1515,7 +1546,7 @@
           paintRoutes();
         });
       });
-      li.appendChild(acts);
+      li.appendChild(menu);
       mineList.appendChild(li);
     });
     if (canBuild) mineFoot.appendChild(buildButton());
