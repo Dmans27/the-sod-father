@@ -1125,6 +1125,7 @@
     if (open) setDrawer(false);
     root.classList.toggle('mine-open', open);
     mine.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (typeof sendInsets === 'function') sendInsets();   // the map: how much of it the list covers
     minePull.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open && keep && mineData) { paintMineView(); return; }   // back from a listing: same city, same list
     if (open) { mineCity = null; mineAsk = null; mineEditing = false; transfer = null; if (mineQ) mineQ.value = ''; loadMine(); }
@@ -2163,6 +2164,15 @@
     return m;
   }
   function viewListing(p) {
+    if (window.innerWidth >= 900 && root.classList.contains('mine-open')) {
+      // Laptops: the listing opens as the map's side card on the left, and the list stays open on the right.
+      // The card's × closes it; the list is still there.
+      mineBackFromView = false;
+      sendInsets();
+      post({ type: 'mansfield:show-listing', listing: p.slug, name: p.name || '', category: p.category || '',
+             lat: p.lat, lng: p.lng, half: true });
+      return;
+    }
     mineBackFromView = true;
     setMine(false);
     post({ type: 'mansfield:show-listing', listing: p.slug, name: p.name || '', category: p.category || '',
@@ -2401,6 +2411,9 @@
       // side: 0 -- the account button now lives in the top pill, not the map's top-right corner.
       var ins = { type: 'mansfield:insets', top: shown ? Math.round(toolsEl.getBoundingClientRect().bottom + 6) : 0,
                   side: 0, left: tabOn ? 34 : 0 };
+      // right: how much of the map My places covers while it's open beside it (laptops), so a place the map
+      // shows lands in the part you can see
+      ins.right = mine && root.classList.contains('mine-open') && window.innerWidth >= 641 ? Math.round(mine.getBoundingClientRect().width) : 0;
       // bottom: how much of the map the card covers, so the map keeps you and the pins in the part above it
       // (and recentres when the card is pulled down). Left as it was while the card is full, hidden behind a
       // place's card, or while drawing, so the map doesn't jump under your finger; 0 while a walk is on the map.
