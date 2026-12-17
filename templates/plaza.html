@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{# One shopping plaza, full screen under the header: the directory's /embed/plaza/<slug> page (plaza_page.py). #}
+{% block title %}{{ plaza_name }} map · LocalLane{% endblock %}
+{% block body_class %}page-plaza{% endblock %}
+{% block head %}
+<style>
+  .page-plaza .site-main { max-width: none; padding: 0; margin: 0; }
+  .page-plaza .site-footer { display: none; }
+  .plaza-frame { display: block; width: 100%; height: 80vh; border: 0; background: #f6f5f1; }
+</style>
+{% endblock %}
+{% block content %}
+<iframe class="plaza-frame" id="plaza-frame" src="{{ map_src }}" title="Map of {{ plaza_name }}"
+        allow="geolocation; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script>
+  // The map fills the screen from just under the header down to the bottom.
+  (function () {
+    var f = document.getElementById('plaza-frame');
+    function fit() {
+      var top = f.getBoundingClientRect().top + window.scrollY;
+      f.style.height = Math.max(420, window.innerHeight - top) + 'px';
+    }
+    fit();
+    window.addEventListener('resize', fit);
+    window.addEventListener('load', fit);
+  })();
+</script>
+{% endblock %}
