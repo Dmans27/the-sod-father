@@ -380,6 +380,7 @@
   function ask(query) {
     query = (query || '').replace(/\s+/g, ' ').trim();
     if (busy || query.length < 3) return;
+    if (SHARED_LIST) { if (SHARED_LIST.ask) plazaAsk(query); return; }   // a plaza: Ask picks from its places (no walk, no account)
     if (needsSignIn(goBtn)) return;
     busy = true;
     setDrawer(false);
@@ -661,9 +662,60 @@
     }
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
   }
+  // ── A plaza's Ask (/plaza/<slug>, plaza_page.py): "a quiet lunch" -> the places that fit, with why ──
+  var plazaAnswer = null;   // {q, answer, picks: [{slug, why}]} or {q, error}
+  function plazaAsk(query) {
+    busy = true;
+    form.classList.add('is-busy');
+    input.blur();
+    plazaAnswer = { q: query, answer: 'Looking through ' + (SHARED_LIST.title || 'the plaza') + '…', picks: [], busy: true };
+    paintPicks();
+    setSheet('half');
+    fetch('/api' + SHARED_LIST.url + '/ask', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': READER.csrf || '' },
+      body: JSON.stringify({ q: query })
+    }).then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (d) {
+      busy = false;
+      form.classList.remove('is-busy');
+      plazaAnswer = d && d.ok ? { q: query, answer: d.answer || '', picks: Array.isArray(d.picks) ? d.picks : [] }
+                              : { q: query, error: (d && d.error) || 'Something went wrong. Please try again.' };
+      pickKind = 'all';
+      pickFitNext = true; pickFitYou = false;
+      paintPicks();
+    }).catch(function () {
+      busy = false;
+      form.classList.remove('is-busy');
+      plazaAnswer = { q: query, error: 'Couldn’t reach the server. Check your connection and try again.' };
+      paintPicks();
+    });
+  }
+  function paintPlazaAnswer(all) {
+    var bySlug = {};
+    all.forEach(function (p) { bySlug[p.slug] = p; });
+    var list = [];
+    (plazaAnswer.picks || []).forEach(function (g) {
+      var p = g && bySlug[g.slug];
+      if (p) list.push(Object.assign({}, p, { why: g.why || p.why }));
+    });
+    paintChips(null);
+    lsTitle.textContent = '“' + plazaAnswer.q + '”';
+    lsSub.textContent = plazaAnswer.error || plazaAnswer.answer || (list.length ? '' : 'Nothing in ' + SHARED_LIST.title + ' matches that.');
+    lsSub.classList.add('is-answer');
+    lsSub.classList.toggle('is-busy', !!plazaAnswer.busy);
+    lsAll.textContent = 'Show all';
+    lsAll.hidden = !!plazaAnswer.busy;
+    if (lsShare) lsShare.hidden = true;
+    lsList.innerHTML = '';
+    sendPickPins(list, all);   // the picks as pins, everything else as small dots
+    list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
+  }
+
   // ── A shared list ──
   function paintSharedList() {
     var all = SHARED_LIST.places.map(function (p) { return Object.assign({}, p, { walk: walkFrom(p) }); });
+    if (plazaAnswer) { paintPlazaAnswer(all); return; }
+    lsSub.classList.remove('is-answer', 'is-busy');
     var counts = {};
     all.forEach(function (p) { counts[p.kind] = (counts[p.kind] || 0) + 1; });
     if (pickKind !== 'all' && !counts[pickKind]) pickKind = 'all';
@@ -763,13 +815,18 @@
       if (!c) return;
       var was = pickKind;
       pickKind = c.getAttribute('data-kind'); pickAll = false;
-      if (SHARED_LIST) { pickFitNext = true; pickFitYou = false; }   // fit the map to this kind's pins
+      if (SHARED_LIST) { pickFitNext = true; pickFitYou = false; plazaAnswer = null; }   // fit the map to this kind's pins (and leave an Ask answer)
       else if (pickKind === 'saved') { saved = null; loadSaved(); }
       else if (was === 'saved' && picks && picks.where === 'me' && !movedByHand) pickFitNext = true;   // back to you + the picks
       paintPicks();
       lsList.scrollIntoView && lsheet.querySelector('.lsheet__body').scrollTo({ top: 0, behavior: 'smooth' });
     });
-    lsAll.addEventListener('click', function () { pickAll = true; paintPicks(); setSheet('full'); });
+    lsAll.addEventListener('click', function () {
+      if (SHARED_LIST && plazaAnswer) {   // a plaza: back from an Ask answer to all its places
+        plazaAnswer = null; input.value = ''; pickKind = 'all'; pickFitNext = true; pickFitYou = false; paintPicks(); return;
+      }
+      pickAll = true; paintPicks(); setSheet('full');
+    });
     // The handle: drag to any height (it settles on the nearest of peek / half / full), or tap it.
     var dragY = null, dragH = 0, dragAt = 0, dragMoved = false;
     var sizes = function () {
@@ -832,6 +889,11 @@
     if (SHARED_LIST) {   // open on the list: the pills say All / Food / Coffee ..., the map fits the pins
       var allChip = lsChips.querySelector('[data-kind="all"]');
       if (allChip) allChip.textContent = 'All';
+      if (SHARED_LIST.ask) {   // a plaza: Ask sits at the top of the card
+        input.placeholder = 'What are you looking for?';
+        input.setAttribute('aria-label', 'What are you looking for in ' + (SHARED_LIST.title || 'this plaza') + '?');
+        goBtn.setAttribute('aria-label', 'Ask');
+      }
       setSheet('half');
       pickFitNext = true; pickFitYou = false;
       setTimeout(paintPicks, 0);   // once the whole script has run (the rows' bookmark icon is set further down)

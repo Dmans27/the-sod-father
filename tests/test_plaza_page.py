@@ -87,3 +87,70 @@ def test_directory_down(site, monkeypatch):
         raise requests.ConnectionError("down")
     monkeypatch.setattr(requests, "get", down)
     assert site.test_client().get("/plaza/mizner-park").status_code == 503
+
+
+# ── Ask ──────────────────────────────────────────────────────────────────
+
+@pytest.fixture()
+def ai(monkeypatch):
+    """The AI as a fake: records what it was sent, answers with .reply."""
+    import ask_engine
+
+    class AI:
+        reply = {"answer": "Trattoria Uno is your best bet for a sit-down lunch.",
+                 "picks": [{"n": 3, "why": "Italian, sit-down"}, {"n": 99, "why": "not on the list"},
+                           {"n": 3, "why": "twice"}, {"n": 1, "why": "coffee after"}]}
+        sent = []
+    monkeypatch.setattr(ask_engine, "enabled", lambda: True)
+
+    def post(path, payload, timeout=45):
+        AI.sent.append(payload)
+        return {"choices": [{"message": {"content": json.dumps(AI.reply)}}]}
+    monkeypatch.setattr(ask_engine, "_post", post)
+    AI.sent = []
+    return AI
+
+
+def visitor(site, ip="203.0.113.7"):
+    c = site.test_client()
+    with c.session_transaction() as s:
+        s["csrf"] = "tok"
+    c.environ_base["REMOTE_ADDR"] = ip
+    return c
+
+
+def test_ask_picks_places_from_the_plaza_only(site, directory, ai):
+    c = visitor(site)
+    html = c.get("/plaza/mizner-park").get_data(as_text=True)
+    assert shared_list(html)["ask"] is True and " is-plaza-ask\"" in html
+    r = c.post("/api/plaza/mizner-park/ask", json={"q": "somewhere for lunch"}, headers={"X-CSRF-Token": "tok"})
+    d = r.get_json()
+    assert r.status_code == 200 and d["ok"]
+    assert d["picks"] == [{"slug": "trattoria", "why": "Italian, sit-down"}, {"slug": "luxe-coffee", "why": "coffee after"}]
+    assert "Trattoria Uno" in d["answer"]
+    sent = ai.sent[0]["messages"][1]["content"]
+    assert "1. Luxe Coffee" in sent and "3. Trattoria <b>Uno</b>" in sent and sent.endswith("The visitor asks: somewhere for lunch")
+
+
+def test_ask_needs_the_page_token_and_a_question(site, directory, ai):
+    c = visitor(site)
+    assert c.post("/api/plaza/mizner-park/ask", json={"q": "lunch"}).status_code == 403
+    assert c.post("/api/plaza/mizner-park/ask", json={"q": "x"}, headers={"X-CSRF-Token": "tok"}).status_code == 400
+    assert c.post("/api/plaza/nowhere/ask", json={"q": "lunch"}, headers={"X-CSRF-Token": "tok"}).status_code == 404
+    assert ai.sent == []
+
+
+def test_ask_is_capped_per_visitor(site, directory, ai, monkeypatch):
+    monkeypatch.setenv("PLAZA_ASK_PER_IP", "2")
+    c = visitor(site, ip="198.51.100.23")
+    codes = [c.post("/api/plaza/mizner-park/ask", json={"q": "lunch please"}, headers={"X-CSRF-Token": "tok"}).status_code
+             for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert len(ai.sent) == 2
+
+
+def test_no_ask_bar_when_the_ai_is_off(site, directory, monkeypatch):
+    import ask_engine
+    monkeypatch.setattr(ask_engine, "enabled", lambda: False)
+    html = site.test_client().get("/plaza/mizner-park").get_data(as_text=True)
+    assert shared_list(html)["ask"] is False and " is-plaza-ask\"" not in html

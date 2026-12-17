@@ -1032,6 +1032,13 @@
   #walkplan.is-shared-list #walkplan-sugg, #walkplan.is-shared-list .walkplan__pull, #walkplan.is-shared-list #walkplan-intro,
   #walkplan.is-shared-list .walkplan__tools, #walkplan.is-shared-list .walkplan__coach, #walkplan.is-shared-list #walkplan-msg { display: none !important; }
   #walkplan.is-shared-list .lsheet__chips { padding-top: 4px; }
+  /* A plaza (/plaza/<slug>, plaza_page.py): Ask at the top of the card -- "a quiet lunch", "somewhere to fix my watch" */
+  #walkplan.is-shared-list.is-plaza-ask #walkplan-ask { display: flex !important; margin-bottom: 12px; }
+  #walkplan.is-plaza-ask #walkplan-mic, #walkplan.is-plaza-ask #walkplan-list { display: none !important; }
+  .lsheet__sub.is-answer { margin: 8px 12px 6px; padding: 11px 14px; border-radius: 16px; background: rgba(156, 199, 127, 0.2);
+    color: var(--ink, #1f2522); font-size: 15px; line-height: 1.45; }
+  .lsheet__sub.is-answer.is-busy { color: var(--ink-quiet, #5b625e); animation: lsheet-think 1.2s ease-in-out infinite alternate; }
+  @keyframes lsheet-think { from { opacity: 0.55; } to { opacity: 1; } }
   .lsheet__made { list-style: none; padding: 18px 18px 8px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
   .lsheet__made a { color: var(--forest, #2f5e3a); font-weight: 700; }
   .lsheet__chip--saved svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
@@ -1098,7 +1105,7 @@
 {% block content %}
 {# "Plan a walk": ask (typed or spoken) and get a walking route from the directory.
    static/js/walk-planner.js does the work; walk_planner.py plans the walk. #}
-<div class="walkplan is-idle{% if hotel %} is-hotel{% endif %}{% if shared_list %} is-shared-list{% endif %}" id="walkplan" data-directory="{{ directory }}">
+<div class="walkplan is-idle{% if hotel %} is-hotel{% endif %}{% if shared_list %} is-shared-list{% endif %}{% if shared_list and shared_list.ask %} is-plaza-ask{% endif %}" id="walkplan" data-directory="{{ directory }}">
   <iframe class="walkplan__map" id="walkplan-map" title="Map of your walk" hidden
           referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; geolocation; accelerometer; gyroscope; magnetometer"
           sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
