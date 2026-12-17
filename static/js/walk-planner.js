@@ -671,7 +671,7 @@
     var list = pickKind === 'all' ? all : all.filter(function (p) { return p.kind === pickKind; });
     lsTitle.textContent = SHARED_LIST.title || 'Saved places';
     var n = all.length + (all.length === 1 ? ' place' : ' places');
-    lsSub.textContent = (SHARED_LIST.owner ? 'Shared by ' + SHARED_LIST.owner + ' · ' : '')
+    lsSub.textContent = (SHARED_LIST.owner ? 'Shared by ' + SHARED_LIST.owner + ' · ' : (SHARED_LIST.where ? SHARED_LIST.where + ' · ' : ''))   // a plaza: where it is
       + (pickKind === 'all' ? n : list.length + ' of ' + n);
     lsAll.hidden = true;
     if (lsShare) lsShare.hidden = true;

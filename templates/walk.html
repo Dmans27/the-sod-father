@@ -20,12 +20,14 @@
   <meta property="og:site_name" content="LocalLane">
   <meta property="og:title" content="{{ shared_list.title }} · on LocalLane">
   <meta property="og:description" content="{{ shared_list.description }}">
-  <meta property="og:url" content="{{ site_base() }}/l/{{ shared_list.code }}">
+  <meta property="og:url" content="{{ site_base() }}{{ shared_list.url or '/l/' ~ shared_list.code }}">
+  {% if shared_list.code %}{# a plaza (/plaza/<slug>, plaza_page.py) has no list picture #}
   <meta property="og:image" content="{{ site_base() }}/og/list/{{ shared_list.code }}.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:image" content="{{ site_base() }}/og/list/{{ shared_list.code }}.png">
   <meta name="twitter:card" content="summary_large_image">
+  {% else %}<meta name="twitter:card" content="summary">{% endif %}
 {% else %}{{ super() }}{% endif %}{% endblock %}
 {% block head %}
 <style>
