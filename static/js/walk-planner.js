@@ -707,7 +707,7 @@
     lsAll.hidden = !!plazaAnswer.busy;
     if (lsShare) lsShare.hidden = true;
     lsList.innerHTML = '';
-    sendPickPins(list, all);   // the picks as pins, everything else as small dots
+    if (!plazaAnswer.busy) sendPickPins(list, list);   // only the picks on the map (the rest come back with Show all)
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
   }
 

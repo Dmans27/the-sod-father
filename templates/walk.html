@@ -1036,7 +1036,9 @@
   #walkplan.is-shared-list.is-plaza-ask #walkplan-ask { display: flex !important; margin-bottom: 12px; }
   #walkplan.is-plaza-ask #walkplan-mic, #walkplan.is-plaza-ask #walkplan-list { display: none !important; }
   .lsheet__sub.is-answer { margin: 8px 12px 6px; padding: 11px 14px; border-radius: 16px; background: rgba(156, 199, 127, 0.2);
-    color: var(--ink, #1f2522); font-size: 15px; line-height: 1.45; }
+    color: #1f2522; font-size: 15px; line-height: 1.45; }
+  /* The card is light in both themes: keep its title dark (the site's dark theme turns every h2 white) */
+  #lsheet .lsheet__title { color: #1f2522; }
   .lsheet__sub.is-answer.is-busy { color: var(--ink-quiet, #5b625e); animation: lsheet-think 1.2s ease-in-out infinite alternate; }
   @keyframes lsheet-think { from { opacity: 0.55; } to { opacity: 1; } }
   .lsheet__made { list-style: none; padding: 18px 18px 8px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
@@ -1498,5 +1500,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=82" defer></script>
+<script src="/static/js/walk-planner.js?v=83" defer></script>
 {% endblock %}
