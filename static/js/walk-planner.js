@@ -728,7 +728,8 @@
     lsAll.hidden = true;
     if (lsShare) lsShare.hidden = true;
     lsList.innerHTML = '';
-    sendPickPins(list, all);   // the kind on the pills as pins, the rest as small dots
+    // the kind on the pills as pins; a shared list keeps the rest as small dots, a plaza shows only that kind
+    sendPickPins(list, /^\/plaza\//.test(SHARED_LIST.url || '') ? list : all);
     list.forEach(function (p) { lsList.appendChild(pickRow(p)); });
     var made = el('li', 'lsheet__made', 'Made with LocalLane. ');
     var a = el('a', '', 'Find places near you');
