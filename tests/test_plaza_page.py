@@ -33,7 +33,9 @@ def directory(monkeypatch):
         asked.append(url)
         if url.endswith("/embed/plaza-places/mizner-park"):
             return Resp(200, {"plaza": {"slug": "mizner-park", "name": "Mizner Park", "city": "Boca Raton", "state": "FL",
-                                        "tagline": "Shops along Plaza Real"}, "places": STORES})
+                                        "tagline": "Shops along Plaza Real",
+                                        "outline": [[-80.0864, 26.3524], [-80.0838, 26.3524], [-80.0838, 26.3572],
+                                                    [-80.0864, 26.3572], [-80.0864, 26.3524]]}, "places": STORES})
         return Resp(404, {"error": "not_found"})
     monkeypatch.setattr(requests, "get", get)
     return asked
@@ -59,6 +61,8 @@ def test_the_plaza_opens_on_the_walk_map_with_every_store(site, directory):
     assert "<b>Uno" not in html                                          # place names never become markup
     assert 'og:url" content="' in html and "/plaza/mizner-park" in html
     assert "/og/list/.png" not in html
+    assert data["outline"] == [[[-80.0864, 26.3524], [-80.0838, 26.3524], [-80.0838, 26.3572],
+                                [-80.0864, 26.3572], [-80.0864, 26.3524]]]       # the boundary line, for the map
 
 
 def test_the_directory_is_asked_once_in_a_while(site, directory):

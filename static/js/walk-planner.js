@@ -2380,6 +2380,10 @@
       if (compassOn) post({ type: 'mansfield:compass', on: true });
       if (circle && circle.polygon) post({ type: 'mansfield:area-set', polygon: circle.polygon });
       else if (circle) post({ type: 'mansfield:circle-set', center: circle.center, radius: circle.radius });
+      if (SHARED_LIST && Array.isArray(SHARED_LIST.outline) && SHARED_LIST.outline.length) {   // a plaza: its boundary line
+        var sendOutline = function () { post({ type: 'mansfield:outline', rings: SHARED_LIST.outline }); };
+        sendOutline(); setTimeout(sendOutline, 1200);   // the map may still be starting
+      }
       if (pickPins.length && !plan) {   // the map may still be starting
         var fitShared = function () { if (SHARED_LIST) { pickFitNext = true; pickFitYou = false; } sendPickPins(); };
         fitShared(); setTimeout(fitShared, 1200);

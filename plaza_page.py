@@ -4,7 +4,8 @@ Plaza maps inside LocalLane: /plaza/<slug> (e.g. /plaza/mizner-park).
 A shopping plaza on LocalLane's own walking map -- the same map, style, pins, pills, cards and
 bookmark buttons as everywhere else in the app. It opens like a shared list (/l/<code>): every
 store in the plaza pinned with its icon, the list card under the map, and the kind pills
-(All / Food / Coffee / Drinks / Sights / Shops), with the map fitted to the plaza.
+(All / Food / Coffee / Drinks / Sights / Shops), with the map fitted to the plaza and its
+boundary line drawn round it (the directory's outline for the plaza).
 
 Which plazas exist, and their stores, come from the directory app (ai-app: plazas.py,
 mizner_park_import.py) at <DIRECTORY_URL>/embed/plaza-places/<slug>. Kept for 5 minutes, so a
@@ -77,13 +78,24 @@ def plaza_list(data, base):
                       "why": _text(p.get("address"), 80),
                       "rating": rating if isinstance(rating, (int, float)) and rating > 0 else None,
                       "photo": (base + "/embed/listing-photo/" + quote(slug) + "?w=500") if base else ""})
+    outline = []          # the plaza's boundary line: closed [lng, lat] rings, numbers only
+    raw = info.get("outline")
+    if isinstance(raw, list) and raw and isinstance(raw[0], list) and raw[0] and not isinstance(raw[0][0], list):
+        raw = [raw]       # a single ring of [lng, lat] points (what the directory sends)
+    for r in (raw if isinstance(raw, list) else [])[:5]:
+        try:
+            pts = [[round(float(x), 6), round(float(y), 6)] for x, y in r[:300]]
+        except (TypeError, ValueError):
+            continue
+        if len(pts) >= 3 and all(abs(x) <= 180 and abs(y) <= 90 for x, y in pts):
+            outline.append(pts)
     name = _text(info.get("name"), 80) or "Plaza"
     where = ", ".join(x for x in (_text(info.get("city"), 60), _text(info.get("state"), 20)) if x)
     names = [c["name"] for c in cards if c["name"]]
     summary = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
     return {
         "code": "", "url": "/plaza/" + _text(info.get("slug"), 60), "title": name, "owner": "",
-        "where": where, "places": cards,
+        "where": where, "places": cards, "outline": outline,
         "description": (_text(info.get("tagline"), 160) + ". " if info.get("tagline") else "")
                        + f"{len(cards)} place{'' if len(cards) == 1 else 's'} on the map"
                        + (f" in {where}" if where else "") + (f": {summary}." if summary else ".") + " On LocalLane.",
