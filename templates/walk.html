@@ -1016,6 +1016,15 @@
   #walkplan .lsheet[data-state="full"] { height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 52px - var(--sheet-gap)); }
   @media (min-width: 700px) { #walkplan .lsheet[data-state="full"] { height: calc(100% - 80px - var(--sheet-gap)); } }
   .lsheet__grab:focus { outline: none; }   /* no box round the handle after a click (keyboard focus still shows on its bar) */
+  /* Pulled down (peek): no card at all -- just the search bar floating over the map, with the green pull bar above it.
+     Pull it up and the card opens round them as usual. The pull bar is the theme's green in every state. */
+  #walkplan .lsheet { transition: height 0.34s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.2s, box-shadow 0.2s; }
+  #walkplan .lsheet__grab span { width: 44px; background: var(--forest, #2f5e3a); }
+  #walkplan .lsheet[data-state="peek"], #walkplan.map-dark .lsheet[data-state="peek"] { background: transparent; box-shadow: none; overflow: visible; }
+  #walkplan .lsheet[data-state="peek"] .lsheet__grab span { background: #9cc77f; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+  #walkplan .lsheet[data-state="peek"] .walkplan__ask { box-shadow: 0 12px 32px rgba(20, 24, 22, 0.38), 0 3px 10px rgba(20, 24, 22, 0.2); }
+  #walkplan.map-dark .lsheet[data-state="peek"] .walkplan__ask { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 3px 10px rgba(0, 0, 0, 0.35);
+    border-color: rgba(255, 255, 255, 0.1); }
   .lsheet__grab { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; height: 24px; cursor: grab; touch-action: none; }
   .lsheet__grab span { width: 40px; height: 5px; border-radius: 3px; background: rgba(31, 37, 34, 0.22); }
   .lsheet__grab:focus-visible span { background: var(--forest, #2f5e3a); }
@@ -1054,7 +1063,7 @@
   #walkplan.map-dark .lsheet { --paper: #1b201d; --card: #262c28; --ink-soft: #ecebe4; --ink-quiet: rgba(236, 235, 228, 0.62);
     --ink-faint: rgba(236, 235, 228, 0.42); --line: rgba(255, 255, 255, 0.1); --forest: #9cc77f; --forest-tint: rgba(156, 199, 127, 0.14);
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08); }
-  #walkplan.map-dark .lsheet__grab span { background: rgba(255, 255, 255, 0.28); }
+  #walkplan.map-dark .lsheet__grab span { background: #9cc77f; }
   #walkplan.map-dark #lsheet .lsheet__title { color: #ecebe4; }
   #walkplan.map-dark .lsheet .walkplan__input { color: #ecebe4; }
   #walkplan.map-dark .lsheet .walkplan__input::placeholder { color: rgba(236, 235, 228, 0.5); }
@@ -1531,5 +1540,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=86" defer></script>
+<script src="/static/js/walk-planner.js?v=87" defer></script>
 {% endblock %}
