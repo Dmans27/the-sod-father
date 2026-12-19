@@ -1006,6 +1006,16 @@
   .lsheet[data-state="full"] { height: calc(100% - env(safe-area-inset-top, 0px) - 52px); }
   .lsheet.is-dragging { transition: none; }
   @media (min-width: 700px) { .lsheet { height: 54%; } .lsheet[data-state="full"] { height: calc(100% - 80px); } }
+  /* ── Floating card: it sits a little above the bottom edge and in from the sides, rounded all the way round,
+     with a soft shadow under it, so it floats over the map instead of being stuck to the bottom. ── */
+  #walkplan { --sheet-gap: 10px; }
+  @media (min-width: 700px) { #walkplan { --sheet-gap: 16px; } }
+  #walkplan .lsheet { --peek: 94px; left: var(--sheet-gap); right: var(--sheet-gap);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--sheet-gap)); padding-bottom: 0; border-radius: 26px; overflow: hidden;
+    box-shadow: 0 18px 48px rgba(20, 24, 22, 0.32), 0 4px 14px rgba(20, 24, 22, 0.16), 0 0 0 1px rgba(31, 37, 34, 0.06); }
+  #walkplan .lsheet[data-state="full"] { height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 52px - var(--sheet-gap)); }
+  @media (min-width: 700px) { #walkplan .lsheet[data-state="full"] { height: calc(100% - 80px - var(--sheet-gap)); } }
+  .lsheet__grab:focus { outline: none; }   /* no box round the handle after a click (keyboard focus still shows on its bar) */
   .lsheet__grab { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; height: 24px; cursor: grab; touch-action: none; }
   .lsheet__grab span { width: 40px; height: 5px; border-radius: 3px; background: rgba(31, 37, 34, 0.22); }
   .lsheet__grab:focus-visible span { background: var(--forest, #2f5e3a); }
@@ -1043,7 +1053,7 @@
      charcoal paper, cream text, matcha where it was forest green. Most of the card follows these colours. ── */
   #walkplan.map-dark .lsheet { --paper: #1b201d; --card: #262c28; --ink-soft: #ecebe4; --ink-quiet: rgba(236, 235, 228, 0.62);
     --ink-faint: rgba(236, 235, 228, 0.42); --line: rgba(255, 255, 255, 0.1); --forest: #9cc77f; --forest-tint: rgba(156, 199, 127, 0.14);
-    box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06); }
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08); }
   #walkplan.map-dark .lsheet__grab span { background: rgba(255, 255, 255, 0.28); }
   #walkplan.map-dark #lsheet .lsheet__title { color: #ecebe4; }
   #walkplan.map-dark .lsheet .walkplan__input { color: #ecebe4; }
@@ -1106,7 +1116,7 @@
   /* while the card is full height, it's the page: the side tabs step aside */
   #walkplan.sheet-full .walkplan__pull { opacity: 0; pointer-events: none; visibility: hidden; }
   /* things that floated above the old search bar now float above the card */
-  #walkplan .walkplan__msg, #walkplan.has-walk .walkplan__msg, #walkplan .walkplan__intro { bottom: calc(var(--lsheet-h, 94px) + 10px); }
+  #walkplan .walkplan__msg, #walkplan.has-walk .walkplan__msg, #walkplan .walkplan__intro { bottom: calc(var(--lsheet-h, 94px) + var(--sheet-gap, 0px) + env(safe-area-inset-bottom, 0px) + 10px); }
   #walkplan .walkplan__pull { top: calc((100% - var(--lsheet-h, 0px)) / 2); }
   #walkplan:has(#walkplan-intro:not([hidden])) .lsheet { height: var(--peek); }
   #walkplan:has(#walkplan-intro:not([hidden])) .lsheet__body { visibility: hidden; }
@@ -1521,5 +1531,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=85" defer></script>
+<script src="/static/js/walk-planner.js?v=86" defer></script>
 {% endblock %}

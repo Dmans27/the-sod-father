@@ -834,7 +834,8 @@
       var H = root.clientHeight, cs = getComputedStyle(lsheet);
       lsheet.style.height = ''; var cur = lsheet.getBoundingClientRect().height;
       var peek = parseFloat(cs.minHeight) || 94;
-      return { peek: peek, half: Math.max(peek, H * (window.innerWidth >= 700 ? 0.54 : 0.52)), full: H - 60, now: cur };
+      var lift = parseFloat(cs.bottom) || 0;   // the card floats this far above the bottom edge
+      return { peek: peek, half: Math.max(peek, H * (window.innerWidth >= 700 ? 0.54 : 0.52)), full: H - 60 - lift, now: cur };
     };
     lsGrab.addEventListener('pointerdown', function (e) {
       dragY = e.clientY; dragH = lsheet.getBoundingClientRect().height; dragAt = Date.now(); dragMoved = false;
