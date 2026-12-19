@@ -374,3 +374,80 @@ def feed_action(action):
     else:
         abort(404)
     return redirect(url_for("walk_feed.feed_admin"))
+
+
+# ── News near the map (the walk page's card, above "Picked for you") ───────
+# GET /api/near-news?lat&lng[&hotel=<slug>]: what's near where the map is looking -- the week's walks when
+# that's the home city (FEED_CITY), stories set in that city (city_feed.story_in_city), and walks other walkers
+# shared nearby (community.community_feed with a centre) -- as the card's swipeable slides (_near_news.html),
+# plus the stories in full so they open in the article pop-up. Kept 10 minutes per spot and reader.
+NEWS_CACHE_S = 600
+_news_cache = {}
+
+
+@feed_bp.get("/api/near-news")
+def api_near_news():
+    import time
+    from flask import jsonify
+    from readers import current_reader
+    try:
+        lat, lng = float(request.args.get("lat")), float(request.args.get("lng"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="where"), 400
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180) or lat != lat or lng != lng:
+        return jsonify(ok=False, error="where"), 400
+    hotel_slug = re.sub(r"[^a-z0-9-]", "", str(request.args.get("hotel") or "").lower())[:80]
+    reader = current_reader()
+    key = (round(lat, 2), round(lng, 2), reader["id"] if reader else "-", hotel_slug)
+    hit = _news_cache.get(key)
+    if hit and time.time() - hit[0] < NEWS_CACHE_S:
+        out = hit[1]
+    else:
+        out = _near_news(lat, lng, reader, hotel_slug)
+        if len(_news_cache) > 2000:
+            _news_cache.clear()
+        _news_cache[key] = (time.time(), out)
+    reply = jsonify(ok=True, **out)
+    reply.headers["Cache-Control"] = "private, no-store"
+    return reply
+
+
+def _near_news(lat, lng, reader, hotel_slug=""):
+    import city_feed
+    from community import community_feed
+    city = None
+    try:
+        city = city_feed.city_at(lat, lng)
+    except Exception as exc:  # noqa: BLE001
+        print("near news: no city here:", exc)
+    feed, articles = [], []
+    if city:
+        try:
+            if city_feed.is_home(city):
+                feed = published_feed()   # the weekly walks are for the home city
+        except Exception as exc:  # noqa: BLE001
+            print("near news: walks:", exc)
+        try:
+            from content import get_articles
+            here = [a for a in get_articles() if city_feed.story_in_city(a, city)]
+            here.sort(key=lambda a: 0 if a.get("featured") else 1)   # featured first; otherwise newest first, as they come
+            articles = here[:5]
+        except Exception as exc:  # noqa: BLE001
+            print("near news: stories:", exc)
+    try:
+        community = community_feed(reader, center=(lat, lng))
+    except Exception as exc:  # noqa: BLE001
+        print("near news: walkers:", exc)
+        community = []
+    hotel = None
+    if hotel_slug:
+        try:
+            import hotels
+            h = hotels.get_hotel(hotel_slug)
+            hotel = hotels.guide(h) if h else None
+        except Exception as exc:  # noqa: BLE001
+            print("near news: hotel:", exc)
+    reads = related_reads(articles=articles) if articles else []
+    html = render_template("_near_news.html", feed=feed, reads=reads, community=community, hotel=hotel,
+                           city=city["name"] if city else "")
+    return {"city": city["name"] if city else "", "html": html.strip(), "articles": articles}

@@ -835,7 +835,8 @@
       lsheet.style.height = ''; var cur = lsheet.getBoundingClientRect().height;
       var peek = parseFloat(cs.minHeight) || 94;
       var lift = parseFloat(cs.bottom) || 0;   // the card floats this far above the bottom edge
-      return { peek: peek, half: Math.max(peek, H * (window.innerWidth >= 700 ? 0.54 : 0.52)), full: H - 60 - lift, now: cur };
+      var halfK = root.classList.contains('has-news') ? 0.6 : (window.innerWidth >= 700 ? 0.54 : 0.52);   // with news, a little taller
+      return { peek: peek, half: Math.max(peek, H * halfK), full: H - 60 - lift, now: cur };
     };
     lsGrab.addEventListener('pointerdown', function (e) {
       dragY = e.clientY; dragH = lsheet.getBoundingClientRect().height; dragAt = Date.now(); dragMoved = false;
@@ -1077,10 +1078,10 @@
         t: 'Tap the pencil, then circle any part of the map with your finger. We’ll pick the best places inside it.' },
       { el: document.getElementById('walkplan-ask'), side: 'above', h: 'Or just ask',
         t: 'Type it or tap the mic: “3 cozy cafés near me”, “a rainy-day walk”.' },
-      { el: document.getElementById('walkplan-mine-pull'), side: 'left', tabs: true, h: 'Your places and account',
-        t: 'Tap the bookmark on any stop and it lands here. Build routes, plan with friends, and find your account and settings.' },
-      { el: document.getElementById('walkplan-pull'), side: 'right', tabs: true, h: 'News for your city',
-        t: 'Ideas, walks to try this week and good reads. Tap the map any time to bring these tabs back.' },
+      { el: document.getElementById('walkplan-nav'), side: 'below', h: 'Your places and account',
+        t: 'Places you saved, routes you built, friends and your account: all up here.' },
+      { el: newsBox && !newsBox.hidden ? newsBox : null, side: 'above', h: 'News near you',
+        t: 'Walks to try, stories and walks other people shared nearby. Swipe sideways for more.' },
     ].filter(function (x) { return x.el; });
   }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -2304,6 +2305,15 @@
     if (mineTabs) Array.prototype.forEach.call(mineTabs.querySelectorAll('[data-mine-view]'), function (b) {
       b.addEventListener('click', function () { mineView = b.getAttribute('data-mine-view'); if (mineView === 'groups') { groupMaps = null; groupFriends = null; } paintMineView(); });
     });
+    // The pills along the top of the map (they replaced the Saved tab on the right edge): each opens the panel on its view.
+    var navBar = document.getElementById('walkplan-nav');
+    if (navBar) Array.prototype.forEach.call(navBar.querySelectorAll('[data-nav-view]'), function (b) {
+      b.addEventListener('click', function () {
+        mineView = b.getAttribute('data-nav-view');
+        if (mineView === 'groups') { groupMaps = null; groupFriends = null; }
+        if (root.classList.contains('mine-open')) paintMineView(); else setMine(true);
+      });
+    });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMine(false); });
   }
 
@@ -2333,6 +2343,7 @@
   var pull = document.getElementById('walkplan-pull');
   var drawer = document.getElementById('walkplan-drawer');
   function setDrawer(open) {
+    open = false;   // News lives in the card now (#lsheet-news): the old drawer never opens
     if (!drawer) return;
     if (open && typeof setMine === 'function') setMine(false);
     root.classList.toggle('drawer-open', open);
@@ -2366,9 +2377,10 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setDrawer(false); });
   }
 
-  // Walks to try / Good reads: swipe sideways (or tap a dot) to switch. The row takes the height of the section showing.
-  var slideBox = document.getElementById('walkplan-slides');
-  if (slideBox && slideBox.classList.contains('is-multi')) {
+  // Sections side by side (News in the card): swipe sideways (or tap a dot) to switch. The row takes the height of
+  // the section showing. Run again each time new news arrives (initSlides on the new box).
+  function initSlides(slideBox) {
+    if (!slideBox || !slideBox.classList.contains('is-multi')) return;
     var slideTrack = slideBox.querySelector('.walkplan__slides-track');
     var slidePages = slideTrack.children;
     var slideDots = slideBox.querySelectorAll('.walkplan__dot');
@@ -2395,13 +2407,54 @@
         slideTrack.scrollTo({ left: k * slideTrack.clientWidth, behavior: 'smooth' });
       });
     });
-    window.addEventListener('resize', function () { slideTrack.scrollLeft = slideAt * slideTrack.clientWidth; fitSlide(); });
+    window.addEventListener('resize', function () { if (slideBox.isConnected) { slideTrack.scrollLeft = slideAt * slideTrack.clientWidth; fitSlide(); } });
     if (window.ResizeObserver) {
       var slideWatch = new ResizeObserver(fitSlide);
       Array.prototype.forEach.call(slidePages, function (pg) { slideWatch.observe(pg); });
     }
     fitSlide();
   }
+  initSlides(document.getElementById('walkplan-slides'));
+
+  // ── News near the map, in the card above "Picked for you" ──
+  // The week's walks, stories and walks other walkers shared, for where the map is looking (or where you are, or the
+  // hotel): /api/near-news (walk_feed.py) sends the card's sections ready-made. Loaded again once the map moves
+  // about 3 km; nothing near: the section hides.
+  var newsBox = document.getElementById('lsheet-news'), newsAt = null, newsSeq = 0, newsTimer = null;
+  function newsKm(a, b) {
+    var k = 111.32, dx = (a[0] - b[0]) * k * Math.cos(a[1] * Math.PI / 180), dy = (a[1] - b[1]) * k;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  function loadNews() {
+    if (!newsBox || window.SHARED_LIST) return;
+    var c = HOTEL ? [Number(HOTEL.lng), Number(HOTEL.lat)]
+      : (meLast && !movedByHand ? [meLast.lng, meLast.lat] : (view ? view.center : null));
+    if (!c || !isFinite(c[0]) || !isFinite(c[1])) return;
+    if (newsAt && newsKm(newsAt, c) < 3) return;   // the same area: keep what's there
+    newsAt = c;
+    var seq = ++newsSeq;
+    var q = { lat: c[1].toFixed(4), lng: c[0].toFixed(4) };
+    if (HOTEL && HOTEL.slug) q.hotel = HOTEL.slug;
+    fetch('/api/near-news?' + new URLSearchParams(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (seq !== newsSeq) return;
+        if (!d || !d.ok || !d.html) { newsBox.hidden = true; newsBox.innerHTML = ''; root.classList.remove('has-news'); return; }
+        if (Array.isArray(d.articles) && d.articles.length) {   // so these stories open in the article pop-up
+          window.ARTICLES_DATA = window.ARTICLES_DATA || [];
+          var have = {};
+          window.ARTICLES_DATA.forEach(function (a) { have[a.slug] = true; });
+          d.articles.forEach(function (a) { if (a && a.slug && !have[a.slug]) window.ARTICLES_DATA.push(a); });
+        }
+        newsBox.innerHTML = d.html;   // our own server's markup (_near_news.html, escaped there)
+        newsBox.hidden = false;
+        root.classList.add('has-news');   // the half card opens a little taller (walk.html)
+        initSlides(newsBox.querySelector('.walkplan__slides'));
+      })
+      .catch(function () { if (seq === newsSeq) newsAt = null; });
+  }
+  function queueNews() { clearTimeout(newsTimer); newsTimer = setTimeout(loadNews, 700); }
+  queueNews();
 
   // ── The map ───────────────────────────────────────────────────────────
   var asking = null;
@@ -2477,7 +2530,9 @@
       var tab = document.getElementById('walkplan-pull');
       var tabOn = !!tab && window.innerWidth > 640 && root.classList.contains('tabs-on') && !root.classList.contains('map-used') && !root.classList.contains('is-walking');
       // side: 0 -- the account button now lives in the top pill, not the map's top-right corner.
-      var ins = { type: 'mansfield:insets', top: shown ? Math.round(toolsEl.getBoundingClientRect().bottom + 6) : 0,
+      var navEl = document.getElementById('walkplan-nav'), navOn = !!navEl && getComputedStyle(navEl).display !== 'none';
+      var ins = { type: 'mansfield:insets', top: Math.round(Math.max(shown ? toolsEl.getBoundingClientRect().bottom + 6 : 0,
+                                                                     navOn ? navEl.getBoundingClientRect().bottom + 6 : 0)),
                   side: 0, left: tabOn ? 34 : 0 };
       // right: how much of the map My places covers while it's open beside it (laptops), so a place the map
       // shows lands in the part you can see
@@ -2564,6 +2619,7 @@
       if (Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) && r > 0) {
         view = { center: [Number(c[0]), Number(c[1])], radius: Math.round(r), zoom: isFinite(z) ? z : START.zoom };
         if (!plan && !root.classList.contains('has-panel')) { queueSugg(); queuePicks(); }   // not while a place's card is open
+        queueNews();   // the news in the card follows the map
       }
       if (e.data.byUser && !plan) intro.hidden = true;   // they're looking around: get the welcome out of the way
       if (e.data.byUser) { if (!HOTEL) setTabsOn(false); setTools(false); movedByHand = true; }   // a hotel's Guide tab stays put   // moved the map and let go: tuck News and Saved away again

@@ -1,0 +1,109 @@
+{# News near the map, inside the walk page's card above "Picked for you" (GET /api/near-news, walk_feed.py).
+   Only what's near where the map is looking: the week's walks when that's the home city, stories set in that city,
+   and walks other walkers shared close by. Swipe sideways (or tap the dots) between them. Empty: nothing at all. #}
+{% set slides = [] %}
+{% if hotel and hotel.picks %}{% set _ = slides.append('Our favourites') %}{% endif %}
+{% if hotel and hotel.walks %}{% set _ = slides.append('From our door') %}{% endif %}
+{% if feed %}{% set _ = slides.append('Walks to try') %}{% endif %}
+{% if reads %}{% set _ = slides.append('Good reads') %}{% endif %}
+{% if community %}{% set _ = slides.append('From walkers') %}{% endif %}
+{% if slides %}
+<div class="walkplan__slides{% if slides|length > 1 %} is-multi{% endif %}">
+  {% if slides|length > 1 %}
+  <div class="walkplan__dots" role="tablist" aria-label="News near you">
+    {% for label in slides %}
+    <button type="button" class="walkplan__dot{% if loop.first %} is-on{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-label="{{ label }}"></button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="walkplan__slides-track">
+  {% if hotel and hotel.picks %}
+  <section class="walkplan__slide" aria-label="Our favourites">
+    <p class="lsheet__news-h">Our favourites</p>
+    <div class="walkplan__hpicks">
+    {% for p in hotel.picks[:2] %}
+    <a class="walkplan__hpick" href="{{ p.link }}">
+      <span class="walkplan__hpick-body">
+        <span class="walkplan__hpick-name">{{ p.name }}</span>
+        <span class="walkplan__hpick-meta">{% if p.category %}{{ p.category | replace('_', ' ') | capitalize }} · {% endif %}{{ p.mins }} min on foot</span>
+      </span>
+      <span class="walkplan__hpick-go">Walk there</span>
+    </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if hotel and hotel.walks %}
+  <section class="walkplan__slide" aria-label="From our door">
+    <p class="lsheet__news-h">From our door</p>
+    <div class="walkplan__walks">
+    {% for w in hotel.walks[:2] %}
+    <a class="walkplan__week-card" href="{{ w.link }}">
+      <span class="walkplan__week-tag">From the hotel</span>
+      <span class="walkplan__week-title">{{ w.title }}</span>
+      <span class="walkplan__week-stops">{{ w.stops | length }} stops · {{ w.stops | map(attribute='name') | join(', ') }}</span>
+    </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if feed %}
+  <section class="walkplan__slide" aria-label="Walks to try">
+    <p class="lsheet__news-h">Walks to try{% if city %} in {{ city }}{% endif %}</p>
+    <div class="walkplan__walks">
+    {% for it in feed[:2] %}
+    <a class="walkplan__week-card" href="{{ it.link | replace('/walk?', hotel.home ~ '?') if hotel else it.link }}">
+      <span class="walkplan__week-tag">{{ it.tag }}</span>
+      <span class="walkplan__week-title">{{ it.title }}</span>
+      <span class="walkplan__week-stops">{{ it.stops | length }} stops · {{ it.stops | map(attribute='name') | join(', ') }}</span>
+    </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if reads %}
+  <section class="walkplan__slide" aria-label="Good reads">
+    <p class="lsheet__news-h">Good reads{% if city %} about {{ city }}{% endif %}</p>
+    <div class="walkplan__reads">
+    {% for r in reads[:2] %}
+    <a class="walkplan__read" href="/article/{{ r.slug }}" data-slug="{{ r.slug }}" data-sheet>
+      <span class="walkplan__read-thumb"{% if r.image %} style="background-image: url('{{ r.image }}')"{% endif %}></span>
+      <span class="walkplan__read-body">
+        {% if r.pill %}<span class="walkplan__read-pill">{{ r.pill }}</span>{% endif %}
+        <span class="walkplan__read-title">{{ r.title }}</span>
+        {% if r.minutes %}<span class="walkplan__read-min">{{ r.minutes }} min read</span>{% endif %}
+      </span>
+    </a>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if community %}
+  {# Walks other readers posted near here (community.py). Like, or Report / Hide / Delete with the ⋯ button (static/js/community.js). #}
+  <section class="walkplan__slide" aria-label="From walkers">
+    <p class="lsheet__news-h">Shared by walkers nearby</p>
+    <div class="walkplan__cwalks">
+    {% for c in community[:2] %}
+    <div class="walkplan__cwalk" data-cwalk='{{ {"id": c.id, "title": c.title, "by": c.by, "mine": c.mine, "liked": c.liked, "likes": c.likes} | tojson }}'>
+      <a class="walkplan__cwalk-link" href="{{ c.link }}">
+        {% if c.photo %}<span class="walkplan__cwalk-photo" style="background-image: url('{{ c.photo }}')"></span>{% endif %}
+        <span class="walkplan__cwalk-body">
+          <span class="walkplan__cwalk-by">{{ c.by }} · {{ c.ago }}{% if c.district %} · {{ c.district.split(' · ')[0] }}{% endif %}</span>
+          <span class="walkplan__week-title">{{ c.title }}</span>
+          <span class="walkplan__week-stops">{{ c.stops | length }} stops · {{ c.stops | map(attribute='name') | join(', ') }}</span>
+        </span>
+      </a>
+      <div class="walkplan__cwalk-acts">
+        <button type="button" class="walkplan__cwalk-like{% if c.liked %} is-on{% endif %}" data-cwalk-like aria-pressed="{{ 'true' if c.liked else 'false' }}" aria-label="Like">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg><span data-cwalk-likes>{{ c.likes }}</span>
+        </button>
+        <button type="button" class="walkplan__cwalk-more" data-cwalk-more aria-label="More options for this walk">&middot;&middot;&middot;</button>
+      </div>
+    </div>
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  </div>
+</div>
+{% endif %}

@@ -739,7 +739,7 @@
       });
 
       function openSheet(slug, opts) {
-        var article = articlesBySlug[slug];
+        var article = articlesBySlug[slug] || (window.ARTICLES_DATA || []).filter(function (a) { return a && a.slug === slug; })[0];
         if (!article) return;
         var alreadyOpen = overlay.classList.contains('is-open');
         renderSheet(article);

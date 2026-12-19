@@ -1058,6 +1058,83 @@
     color: #1f2522; font-size: 15px; line-height: 1.45; }
   /* The card is light in both themes: keep its title dark (the site's dark theme turns every h2 white) */
   #lsheet .lsheet__title { color: #1f2522; }
+  /* relocated v */
+  /* ── Relocated (Dec 2026): News lives in the card (#lsheet-news) and Saved/Account are pills along the top of the
+     map (#walkplan-nav). The old edge tabs and their pop-out panels are gone from view (kept in the page, never shown). ── */
+  #walkplan .walkplan__pull, #walkplan .walkplan__drawer, #walkplan .walkplan__drawer-back { display: none !important; }
+  .walkplan__nav { position: absolute; z-index: 6; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; transform: translateX(-50%);
+    display: flex; gap: 2px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 4px; border-radius: 999px;
+    background: rgba(246, 243, 236, 0.94); border: 1px solid rgba(31, 37, 34, 0.08); box-shadow: 0 8px 24px rgba(20, 24, 22, 0.22);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .walkplan__nav button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border: 0; border-radius: 999px;
+    background: none; color: #1f2522; font: 700 13.5px var(--font-sans); white-space: nowrap; cursor: pointer; }
+  .walkplan__nav button:hover { background: rgba(31, 37, 34, 0.06); }
+  .walkplan__nav button:active { transform: scale(0.97); }
+  .walkplan__nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .walkplan__nav .walkplan__tab-dot { top: 5px; right: 6px; }
+  @media (max-width: 430px) { .walkplan__nav svg { display: none; } .walkplan__nav button { padding: 8px 11px; font-size: 13px; } }
+  #walkplan.map-dark .walkplan__nav { background: rgba(27, 32, 29, 0.92); border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+  #walkplan.map-dark .walkplan__nav button { color: #ecebe4; }
+  #walkplan.map-dark .walkplan__nav button:hover { background: rgba(255, 255, 255, 0.07); }
+  #walkplan.mine-open .walkplan__nav, #walkplan.is-walking .walkplan__nav, #walkplan.is-drawing .walkplan__nav, #walkplan.is-shared-list .walkplan__nav,
+  #walkplan.has-panel .walkplan__nav, #walkplan.sheet-full .walkplan__nav { display: none; }
+  /* the drawn-area chip and "New walk" sit under the pills, not on top of them */
+  #walkplan.is-idle .walkplan__tools { top: calc(env(safe-area-inset-top, 0px) + 64px); }
+
+  /* News in the card: one section at a time, swipe sideways or tap the dots. Same colours as the card (light or dark). */
+  #walkplan .lsheet__news { margin: 0 0 12px; }
+  #walkplan .lsheet__news[hidden], #walkplan.is-shared-list .lsheet__news { display: none; }
+  #walkplan .lsheet__news .walkplan__slides { margin-top: 0; }
+  #walkplan .lsheet__news .walkplan__slides.is-multi { padding-top: 22px; }
+  #walkplan .lsheet__news .walkplan__dots { top: -4px; }
+  #walkplan .lsheet__news .walkplan__dot::before { background: rgba(31, 37, 34, 0.2); }
+  #walkplan .lsheet__news .walkplan__dot.is-on::before { background: var(--forest, #2f5e3a); }
+  #walkplan.map-dark .lsheet__news .walkplan__dot::before { background: rgba(255, 255, 255, 0.22); }
+  #walkplan.map-dark .lsheet__news .walkplan__dot.is-on::before { background: #9cc77f; }
+  #walkplan .lsheet__news .walkplan__slides-track { margin: 0; }
+  #walkplan .lsheet__news .walkplan__slide { padding: 0 16px; }
+  .lsheet__news-h { margin: 0 6px 8px; font: 800 11.5px var(--font-sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
+  #walkplan .lsheet__news .walkplan__week-card, #walkplan .lsheet__news .walkplan__cwalk, #walkplan .lsheet__news .walkplan__hpick {
+    background: var(--card, #fff); border: 1px solid var(--line, rgba(31, 37, 34, 0.09)); color: var(--ink-soft, #1f2522); }
+  #walkplan .lsheet__news .walkplan__week-card { margin-bottom: 8px; padding: 11px 13px; text-decoration: none; }
+  #walkplan .lsheet__news .walkplan__week-card:active, #walkplan .lsheet__news .walkplan__cwalk-link:active { background: var(--forest-tint, rgba(47, 94, 58, 0.08)); }
+  #walkplan .lsheet__news .walkplan__week-tag { background: var(--forest-tint, rgba(47, 94, 58, 0.1)); color: var(--forest, #2f5e3a); }
+  #walkplan .lsheet__news .walkplan__week-title { font-family: var(--font-serif); font-size: 16.5px; color: var(--ink-soft, #1f2522); }
+  #walkplan .lsheet__news .walkplan__week-stops, #walkplan .lsheet__news .walkplan__cwalk-by, #walkplan .lsheet__news .walkplan__read-min { color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
+  #walkplan .lsheet__news .walkplan__read { padding: 8px 2px; color: var(--ink-soft, #1f2522); border-top: 1px solid var(--line, rgba(31, 37, 34, 0.09)); }
+  #walkplan .lsheet__news .walkplan__read:first-of-type { border-top: 0; }
+  #walkplan .lsheet__news .walkplan__read-thumb { flex-basis: 56px; height: 56px; background-color: var(--line, rgba(31, 37, 34, 0.09)); }
+  #walkplan .lsheet__news .walkplan__read-pill { color: var(--forest, #2f5e3a); }
+  #walkplan .lsheet__news .walkplan__read-title { font-family: var(--font-serif); font-size: 15px; color: var(--ink-soft, #1f2522); }
+  #walkplan .lsheet__news .walkplan__cwalk-link { color: var(--ink-soft, #1f2522); }
+  #walkplan .lsheet__news .walkplan__cwalk-photo { height: 110px; background-color: var(--line, rgba(31, 37, 34, 0.09)); }
+  #walkplan .lsheet__news .walkplan__cwalk-like, #walkplan .lsheet__news .walkplan__cwalk-more { color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); background: none; }
+  #walkplan .lsheet__news .walkplan__cwalk-like.is-on { color: #e2475b; }
+  /* compact v */
+  /* compact news: two short rows a section, so the pinned places' list shows right under it */
+  #walkplan .lsheet__news .walkplan__walks, #walkplan .lsheet__news .walkplan__reads, #walkplan .lsheet__news .walkplan__cwalks,
+  #walkplan .lsheet__news .walkplan__hpicks { display: flex; flex-direction: column; gap: 6px; }
+  #walkplan .lsheet__news .walkplan__week-card { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 8px; row-gap: 2px;
+    margin: 0; padding: 9px 12px; border-radius: 12px; }
+  #walkplan .lsheet__news .walkplan__week-tag { grid-row: 1; padding: 1px 7px; font-size: 10.5px; }
+  #walkplan .lsheet__news .walkplan__week-title { grid-row: 1; font-size: 15px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walkplan .lsheet__news .walkplan__week-stops { grid-column: 1 / -1; margin: 0; padding: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walkplan .lsheet__news .walkplan__read { padding: 6px 2px; gap: 10px; }
+  #walkplan .lsheet__news .walkplan__read-thumb { flex-basis: 42px; height: 42px; border-radius: 9px; }
+  #walkplan .lsheet__news .walkplan__read-pill { font-size: 10px; }
+  #walkplan .lsheet__news .walkplan__read-title { font-size: 14.5px; -webkit-line-clamp: 1; }
+  #walkplan .lsheet__news .walkplan__read-min { display: none; }
+  #walkplan .lsheet__news .walkplan__cwalk { border-radius: 12px; }
+  #walkplan .lsheet__news .walkplan__cwalk-photo { display: none; }
+  #walkplan .lsheet__news .walkplan__cwalk-body { gap: 2px; padding: 9px 96px 9px 12px; }
+  #walkplan .lsheet__news .walkplan__cwalk-body .walkplan__week-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walkplan .lsheet__news .walkplan__cwalk-body .walkplan__week-stops { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walkplan .lsheet__news .walkplan__cwalk-acts { left: auto; right: 4px; top: 50%; bottom: auto; transform: translateY(-50%); gap: 0; }
+  #walkplan .lsheet__news .walkplan__cwalk-by { display: none; }
+  #walkplan .lsheet__news .walkplan__hpick { padding: 8px 10px 8px 12px; border-radius: 12px; }
+  #walkplan .lsheet__news .walkplan__hpick-name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* with news showing, the half card opens a little taller so the first places show below it */
+  #walkplan.has-news .lsheet[data-state="half"] { height: 60%; }
   /* ── On a dark map (the map says so: mansfield:map-theme -> #walkplan.map-dark) the card goes dark to match:
      charcoal paper, cream text, matcha where it was forest green. Most of the card follows these colours. ── */
   #walkplan.map-dark .lsheet { --paper: #1b201d; --card: #262c28; --ink-soft: #ecebe4; --ink-quiet: rgba(236, 235, 228, 0.62);
@@ -1281,133 +1358,19 @@
       <button type="button" class="walkplan__idea" role="listitem">Bars for tonight in this area</button>
       <button type="button" class="walkplan__idea" role="listitem">Museums and a cafe in Vienna's old town</button>
     </div>
-    {# Walks to try, Good reads and From walkers sit side by side: swipe left and right (or tap the dots) to switch. #}
-    {% set slides = [] %}
-    {% if hotel and hotel.picks %}{% set _ = slides.append('Our favourites') %}{% endif %}
-    {% if hotel and hotel.walks %}{% set _ = slides.append('From our door') %}{% endif %}
-    {% if feed %}{% set _ = slides.append('Walks to try') %}{% endif %}
-    {% if reads %}{% set _ = slides.append('Good reads') %}{% endif %}
-    {% set _ = slides.append('From walkers') %}
-    <div class="walkplan__slides{% if slides|length > 1 %} is-multi{% endif %}" id="walkplan-slides">
-    {% if slides|length > 1 %}
-    <div class="walkplan__dots" role="tablist" aria-label="Sections">
-      {% for label in slides %}
-      <button type="button" class="walkplan__dot{% if loop.first %} is-on{% endif %}" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-label="{{ label }}"></button>
-      {% endfor %}
-    </div>
-    {% endif %}
-    <div class="walkplan__slides-track">
-    {% if hotel and hotel.picks %}
-    {# The hotel's favourite places (hotels.py), with minutes on foot from the door. Tap: walk there. #}
-    <section class="walkplan__slide" aria-label="Our favourites">
-    <p class="walkplan__drawer-sub">Our favourites</p>
-    <div class="walkplan__hpicks">
-    {% for p in hotel.picks %}
-    <a class="walkplan__hpick" href="{{ p.link }}">
-      <span class="walkplan__hpick-body">
-        <span class="walkplan__hpick-name">{{ p.name }}</span>
-        <span class="walkplan__hpick-meta">{% if p.category %}{{ p.category | replace('_', ' ') | capitalize }} · {% endif %}{{ p.mins }} min on foot</span>
-        {% if p.note %}<span class="walkplan__hpick-note">{{ p.note }}</span>{% endif %}
-      </span>
-      <span class="walkplan__hpick-go">Walk there</span>
-    </a>
-    {% endfor %}
-    </div>
-    </section>
-    {% endif %}
-    {% if hotel and hotel.walks %}
-    <section class="walkplan__slide" aria-label="From our door">
-    <p class="walkplan__drawer-sub">From our door</p>
-    <div class="walkplan__walks">
-    {% for w in hotel.walks %}
-    <a class="walkplan__week-card" href="{{ w.link }}">
-      <span class="walkplan__week-tag">From the hotel</span>
-      <span class="walkplan__week-title">{{ w.title }}</span>
-      <span class="walkplan__week-stops">{{ w.stops | length }} stops · {{ w.stops | map(attribute='name') | join(', ') }}</span>
-    </a>
-    {% endfor %}
-    </div>
-    </section>
-    {% endif %}
-    {% if feed %}
-    <section class="walkplan__slide" aria-label="Walks to try">
-    <p class="walkplan__drawer-sub">Walks to try</p>
-    <div class="walkplan__walks">
-    {% for it in feed %}
-    <a class="walkplan__week-card" href="{{ it.link | replace('/walk?', hotel.home ~ '?') if hotel else it.link }}">
-      <span class="walkplan__week-tag">{{ it.tag }}</span>
-      <span class="walkplan__week-title">{{ it.title }}</span>
-      {% if it.blurb %}<span class="walkplan__week-blurb">{{ it.blurb }}</span>{% endif %}
-      <span class="walkplan__week-stops">{{ it.stops | length }} stops · {{ it.stops | map(attribute='name') | join(', ') }}</span>
-    </a>
-    {% endfor %}
-    </div>
-    </section>
-    {% endif %}
-    {% if reads %}
-    <section class="walkplan__slide" aria-label="Good reads">
-    <p class="walkplan__drawer-sub">Good reads</p>
-    <div class="walkplan__reads">
-    {% for r in reads %}
-    {% if r.lead %}
-    {# The newest featured story leads, newspaper style: headline, subheading, read time, then the picture. #}
-    <a class="walkplan__top" href="/article/{{ r.slug }}" data-slug="{{ r.slug }}" data-sheet>
-      {% if r.pill %}<span class="walkplan__top-kicker">{{ r.pill }}</span>{% endif %}
-      <span class="walkplan__top-title">{{ r.title }}</span>
-      {% if r.dek %}<span class="walkplan__top-dek">{{ r.dek }}</span>{% endif %}
-      {% if r.minutes %}<span class="walkplan__top-min">{{ r.minutes }} min read</span>{% endif %}
-      {% if r.image %}<span class="walkplan__top-img" style="background-image: url('{{ r.image }}')"></span>{% endif %}
-    </a>
-    {% else %}
-    <a class="walkplan__read" href="/article/{{ r.slug }}" data-slug="{{ r.slug }}" data-sheet>
-      <span class="walkplan__read-thumb"{% if r.image %} style="background-image: url('{{ r.image }}')"{% endif %}></span>
-      <span class="walkplan__read-body">
-        {% if r.pill %}<span class="walkplan__read-pill">{{ r.pill }}</span>{% endif %}
-        <span class="walkplan__read-title">{{ r.title }}</span>
-        {% if r.minutes %}<span class="walkplan__read-min">{{ r.minutes }} min read</span>{% endif %}
-      </span>
-    </a>
-    {% endif %}
-    {% endfor %}
-    </div>
-    </section>
-    {% endif %}
-    {# Walks other readers posted for this city (community.py). Like, or Report / Hide / Delete with the ⋯ button. #}
-    <section class="walkplan__slide" aria-label="From walkers">
-    <p class="walkplan__drawer-sub">From walkers</p>
-    <div class="walkplan__cwalks">
-    {% for c in community or [] %}
-    <div class="walkplan__cwalk" data-cwalk='{{ {"id": c.id, "title": c.title, "by": c.by, "mine": c.mine, "liked": c.liked, "likes": c.likes} | tojson }}'>
-      <a class="walkplan__cwalk-link" href="{{ c.link }}">
-        {% if c.photo %}<span class="walkplan__cwalk-photo" style="background-image: url('{{ c.photo }}')"></span>{% endif %}
-        <span class="walkplan__cwalk-body">
-          <span class="walkplan__cwalk-by">{{ c.by }} · {{ c.ago }}{% if c.district %} · {{ c.district.split(' · ')[0] }}{% endif %}</span>
-          <span class="walkplan__week-title">{{ c.title }}</span>
-          {% if c.note %}<span class="walkplan__week-blurb walkplan__cwalk-note">{{ c.note }}</span>{% endif %}
-          <span class="walkplan__week-stops">{{ c.stops | length }} stops · {{ c.stops | map(attribute='name') | join(', ') }}</span>
-        </span>
-      </a>
-      <div class="walkplan__cwalk-acts">
-        <button type="button" class="walkplan__cwalk-like{% if c.liked %} is-on{% endif %}" data-cwalk-like aria-pressed="{{ 'true' if c.liked else 'false' }}" aria-label="Like">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg><span data-cwalk-likes>{{ c.likes }}</span>
-        </button>
-        <button type="button" class="walkplan__cwalk-more" data-cwalk-more aria-label="More options for this walk">&middot;&middot;&middot;</button>
-      </div>
-    </div>
-    {% endfor %}
-    <div class="walkplan__cwalk-invite">
-      <b>{% if community %}Share yours{% else %}Be the first to share a walk in {{ feed_city or 'Vienna' }}{% endif %}</b>
-      <span>Build a route from your saved places, or finish a walk, then tap <b>Post to feed</b>.</span>
-      <button type="button" class="walkplan__cwalk-cta" data-open-routes>Build a route</button>
-    </div>
-    </div>
-    </section>
-    </div>
-    </div>
     <a class="walkplan__drawer-all" href="/">All stories &rarr;</a>
     <button type="button" class="walkplan__drawer-plan" data-drawer-close>Plan my own walk</button>
    </div>
   </aside>
+
+  {# Your places, routes, friends and account: pills along the top of the map (they replaced the Saved tab on the
+     right edge). Each opens the same panel on that view (static/js/walk-planner.js). #}
+  <nav class="walkplan__nav" id="walkplan-nav" aria-label="Your LocalLane">
+    <button type="button" data-nav-view="places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-6-4.2-6 4.2z"/></svg>Places</button>
+    <button type="button" data-nav-view="routes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 18h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></svg>My routes</button>
+    <button type="button" data-nav-view="groups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.8-3.2 3-4.8 5.5-4.8s4.7 1.6 5.5 4.8"/><circle cx="17" cy="9.5" r="2.5"/><path d="M15.8 14.4c2.3.1 4 1.5 4.7 4.1"/></svg>Friends</button>
+    <button type="button" data-nav-view="account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1-3.6 3.8-5.4 7-5.4s6 1.8 7 5.4"/></svg>Account{% if friend_requests %}<span class="walkplan__me-dot walkplan__tab-dot" aria-hidden="true"></span>{% endif %}</button>
+  </nav>
 
   <div class="walkplan__tools">
     {# One pill at the top: draw an area (pencil). (Pulses' + and the account button were removed: the account is a tab in Saved.)
@@ -1475,6 +1438,9 @@
         <button type="button" class="lsheet__chip" data-kind="sights" aria-pressed="false">Sights</button>
         <button type="button" class="lsheet__chip" data-kind="shops" aria-pressed="false">Shops</button>
       </div>
+      {# News near the map: the week's walks, stories and walkers' shared walks for where the map is looking
+         (GET /api/near-news, walk_feed.py; walk-planner.js fills it and hides it when there's nothing nearby). #}
+      <section class="lsheet__news" id="lsheet-news" aria-label="News near you" hidden></section>
       <div class="lsheet__head">
         <h2 class="lsheet__title" id="lsheet-title">Picked for you nearby</h2>
         <button type="button" class="lsheet__all" id="lsheet-all" hidden>See all</button>
@@ -1520,7 +1486,7 @@
     </div>
   </div>
 </div>
-{% if reads_data %}
+{% if reads_data is defined %}
 {# "Good reads" open in the same article pop-up as the stories feed (the script is in base.html). #}
 {% include "_article_sheet.html" %}
 <script>
@@ -1540,5 +1506,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=87" defer></script>
+<script src="/static/js/walk-planner.js?v=89" defer></script>
 {% endblock %}
