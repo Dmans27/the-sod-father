@@ -2552,6 +2552,7 @@
     if (e.source !== frame.contentWindow || e.origin !== origin || !e.data) return;
     var t = e.data.type;
     if (t === 'mansfield:compass') { if (e.data.on && !compassAsked) compassAsked = 'map'; return; }   // the map has the compass
+    if (t === 'mansfield:map-theme') { root.classList.toggle('map-dark', !!e.data.dark); return; }   // a dark map: the card goes dark to match
     if (t === 'mansfield:tap') {   // one tap on the map: show News and Saved (and close the pop-out) -- not while a walk is on the map
       setTools(false);
       if (!root.classList.contains('has-walk')) setTabsOn(true);

@@ -1039,6 +1039,27 @@
     color: #1f2522; font-size: 15px; line-height: 1.45; }
   /* The card is light in both themes: keep its title dark (the site's dark theme turns every h2 white) */
   #lsheet .lsheet__title { color: #1f2522; }
+  /* ── On a dark map (the map says so: mansfield:map-theme -> #walkplan.map-dark) the card goes dark to match:
+     charcoal paper, cream text, matcha where it was forest green. Most of the card follows these colours. ── */
+  #walkplan.map-dark .lsheet { --paper: #1b201d; --card: #262c28; --ink-soft: #ecebe4; --ink-quiet: rgba(236, 235, 228, 0.62);
+    --ink-faint: rgba(236, 235, 228, 0.42); --line: rgba(255, 255, 255, 0.1); --forest: #9cc77f; --forest-tint: rgba(156, 199, 127, 0.14);
+    box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06); }
+  #walkplan.map-dark .lsheet__grab span { background: rgba(255, 255, 255, 0.28); }
+  #walkplan.map-dark #lsheet .lsheet__title { color: #ecebe4; }
+  #walkplan.map-dark .lsheet .walkplan__input { color: #ecebe4; }
+  #walkplan.map-dark .lsheet .walkplan__input::placeholder { color: rgba(236, 235, 228, 0.5); }
+  #walkplan.map-dark .lsheet__chip.is-on { background: #9cc77f; border-color: #9cc77f; color: #131a15; }
+  #walkplan.map-dark .lsheet__draw, #walkplan.map-dark .lsheet__signin { color: #131a15; }
+  #walkplan.map-dark .lsheet .walkplan__go { background: #9cc77f; color: #131a15; }
+  #walkplan.map-dark .lsheet__open:active { background: rgba(255, 255, 255, 0.05); }
+  #walkplan.map-dark .lsheet__thumb { background: #2c332e; color: #9cc77f; }
+  #walkplan.map-dark .lsheet__thumb[data-kind="coffee"] { background: #2a3327; color: #b5d69c; }
+  #walkplan.map-dark .lsheet__thumb[data-kind="drinks"] { background: #362a30; color: #e3a9c2; }
+  #walkplan.map-dark .lsheet__thumb[data-kind="sights"] { background: #283039; color: #a9c3e0; }
+  #walkplan.map-dark .lsheet__thumb[data-kind="shops"] { background: #352f25; color: #e0b77f; }
+  #walkplan.map-dark .lsheet .wsheet__keep { background: #262c28; border-color: rgba(156, 199, 127, 0.35); color: #9cc77f; }
+  #walkplan.map-dark .lsheet .wsheet__keep.is-saved { background: #9cc77f; border-color: #9cc77f; color: #131a15; }
+  #walkplan.map-dark .lsheet__sub.is-answer { background: rgba(156, 199, 127, 0.14); color: #ecebe4; }
   .lsheet__sub.is-answer.is-busy { color: var(--ink-quiet, #5b625e); animation: lsheet-think 1.2s ease-in-out infinite alternate; }
   @keyframes lsheet-think { from { opacity: 0.55; } to { opacity: 1; } }
   .lsheet__made { list-style: none; padding: 18px 18px 8px; font-size: 13px; color: var(--ink-quiet, rgba(31, 37, 34, 0.62)); }
@@ -1500,5 +1521,5 @@
 <script>window.HOTEL = {{ {"slug": hotel.slug, "name": hotel.name, "lat": hotel.lat, "lng": hotel.lng, "home": hotel.home,
   "walk": ({"title": door.title, "s": door.stops | map(attribute='slug') | join(',')} if door else none),
   "preview": hotel.get('preview')} | tojson }};</script>{% endif %}
-<script src="/static/js/walk-planner.js?v=84" defer></script>
+<script src="/static/js/walk-planner.js?v=85" defer></script>
 {% endblock %}
